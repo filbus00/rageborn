@@ -32,6 +32,11 @@ TRACKS = [
     # plays the hub's "town" track): "Cold Stone Prayer", 178.7 s; the music matches itself 90.0 s later best from
     # 35.5 s (0.94 on the loudness, 50 ms frames). "Buried Sanctum" (17.5, 89.6) was the town's; its source stays.
     ("Cold Stone Prayer.mp3", "town", 35.5, 90.0, -15.0),
+    # The Thornwood's music since 2026-11-26 (the owner: "check downloads, add that as the song for thornwood"): a chiptune
+    # of 140 s (inono777-chiptune-but-461573.mp3), ending at 135 s; its loudness matches itself 43.84 s later best from
+    # 39.15 s (0.90 on the 50 ms frames), a whole number of bars at about 87.6 beats a minute. The other levels keep
+    # "dungeon".
+    ("Thornwood chiptune.mp3", "thornwood", 39.15, 43.8435, -15.0),
 ]
 
 
@@ -68,5 +73,9 @@ def make(source, track, start_seconds, length_seconds, loudness):
     print("wrote %s: %.2f s, step across the seam %.4f, peak %.1f dB" % (out, len(loop) / RATE, jump, 20 * np.log10(np.abs(loop).max())))
 
 
+import sys
 for row in TRACKS:
+    # Only the named tracks when given (python3 import_owner_music.py thornwood), else all.
+    if len(sys.argv) > 1 and row[1] not in sys.argv[1:]:
+        continue
     make(*row)

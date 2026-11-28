@@ -73,6 +73,19 @@ namespace ARPG
         readonly Stain[] stains = new Stain[MaxStains];
         int nextStain;
 
+        // Frost Trail's frost on the floor (2026-11-26): patches that lie as long as the ice does, then thaw away.
+        struct Frost
+        {
+            public SpriteRenderer Renderer;
+            public float Age;
+            public float Life;
+        }
+
+        const int MaxFrost = 64;
+        const float FrostInSeconds = 0.12f, FrostOutSeconds = 0.9f;
+        readonly Frost[] frosts = new Frost[MaxFrost];
+        int nextFrost;
+
         readonly Transform root;
         readonly List<Particle> live = new List<Particle>(MaxParticles);
         readonly Stack<SpriteRenderer> spare = new Stack<SpriteRenderer>(64);
@@ -576,6 +589,47 @@ namespace ARPG
             transform.localScale = new Vector3(Random.value < 0.5f ? -1f : 1f, 1f, 1f);
         }
 
+        /// <summary>A patch of frost on the floor at a world position, about <paramref name="size"/> units across, lying
+        /// <paramref name="seconds"/> (Frost Trail's ice), fading in at once and thawing over its last moment.</summary>
+        public void AddFrost(Vector2 world, float size, float seconds)
+        {
+            ref var frost = ref frosts[nextFrost];
+            nextFrost = (nextFrost + 1) % MaxFrost;
+            var sprite = BloodArt.Frost(Random.Range(0, BloodArt.Variants), size);
+            if (frost.Renderer == null)
+            {
+                frost.Renderer = GroundMarker.NewSprite("Frost", sprite, Color.white, root, 0).GetComponent<SpriteRenderer>();
+                frost.Renderer.sortingLayerName = GameSortingLayers.Decals;
+                frost.Renderer.sortingOrder = 5;
+            }
+            var renderer = frost.Renderer;
+            renderer.gameObject.SetActive(true);
+            renderer.sprite = sprite;
+            renderer.color = new Color(1f, 1f, 1f, 0f);
+            frost.Age = 0f;
+            frost.Life = seconds;
+            renderer.transform.position = new Vector3(world.x, world.y, 0f);
+            renderer.transform.localScale = new Vector3(Random.value < 0.5f ? -1f : 1f, 1f, 1f);
+        }
+
+        void TickFrost(float deltaTime)
+        {
+            for (var i = 0; i < frosts.Length; i++)
+            {
+                ref var frost = ref frosts[i];
+                if (frost.Renderer == null || !frost.Renderer.gameObject.activeSelf)
+                    continue;
+                frost.Age += deltaTime;
+                if (frost.Age >= frost.Life)
+                {
+                    frost.Renderer.gameObject.SetActive(false);
+                    continue;
+                }
+                var alpha = Mathf.Min(1f, frost.Age / FrostInSeconds, (frost.Life - frost.Age) / FrostOutSeconds);
+                frost.Renderer.color = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+
         void TickStains(float deltaTime)
         {
             for (var i = 0; i < stains.Length; i++)
@@ -615,6 +669,7 @@ namespace ARPG
         public void Tick(float deltaTime)
         {
             TickStains(deltaTime);
+            TickFrost(deltaTime);
             for (var i = live.Count - 1; i >= 0; i--)
             {
                 var p = live[i];

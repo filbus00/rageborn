@@ -31,6 +31,9 @@ namespace ARPG
             SceneManager.MoveGameObjectToScene(root.gameObject, scene);
             var obstacle = LayerMask.NameToLayer(GameLayers.Obstacle);
             var pieces = Features.Camp ? CampLayout.Pieces : TownLayout.Pieces;
+            // Beyond the last tree the camp's night, not the camera's blue (2026-11-28).
+            if (Features.Camp && Camera.main != null)
+                Camera.main.backgroundColor = new Color(0.03f, 0.05f, 0.04f, 1f);
             // The camp's fires throw sparks and smoke and fireflies drift in its dusk (FireFx, the forest levels' own).
             var fx = Features.Camp ? FireFx.Begin(root, MoteKind.Fireflies) : null;
             for (var i = 0; i < pieces.Length; i++)

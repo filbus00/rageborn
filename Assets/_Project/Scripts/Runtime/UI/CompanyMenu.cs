@@ -374,30 +374,7 @@ namespace ARPG
         void DrawContracts()
         {
             var company = session.Company;
-            // The map.
-            var map = Block("Map", 230f, "frame_panel_b4");
-            var heading = PixelUi.Label(map, "THE DUCHY OF VELL · AND WHAT LIES BENEATH", PixelUi.BodyFont, PixelUi.GoldDim, TextAnchor.UpperCenter);
-            PixelUi.Across(heading.rectTransform, 9f, 10f, 6f, 6f);
-            var land = UiStyle.Rect(map, "Land");
-            land.anchorMin = Vector2.zero;
-            land.anchorMax = Vector2.one;
-            land.offsetMin = new Vector2(8f, 8f);
-            land.offsetMax = new Vector2(-8f, -22f);
-            // The road between them, a line of dots.
-            for (var i = 0; i + 1 < MapPlaces.Length; i++)
-            {
-                var open = ContractRules.IsOpen(ContractRules.All[i + 1], company.Cleared);
-                for (var k = 2; k < 11; k++)
-                {
-                    var p = Vector2.Lerp(MapPlaces[i], MapPlaces[i + 1], k / 12f);
-                    var dot = PixelUi.Picture(land, "Road", open ? "dot" : "rule_dim").rectTransform;
-                    dot.anchorMin = dot.anchorMax = p;
-                    dot.sizeDelta = new Vector2(2f, 2f);
-                    dot.anchoredPosition = Vector2.zero;
-                }
-            }
-            for (var i = 0; i < ContractRules.All.Length; i++)
-                DrawPlace(land, ContractRules.All[i], i);
+            DrawLevelMap();
 
             // The chosen contract.
             var chosen = ContractRules.Get(selected);
@@ -433,6 +410,108 @@ namespace ARPG
             // The company's story, under what she came for.
             var story = Stack(content, "Story", null, 6);
             PixelUi.Label(story, ContractRules.CompanyStory, PixelUi.BodyFont, PixelUi.TextDim, TextAnchor.UpperCenter);
+        }
+
+        // --- The map (2026-11-28, the owner: "remake the contracts board, show it more as a map with all levels being
+        // represented by a small picture of their setting", then "I want you to render a small minature of the forest, the
+        // dungeon, the cave etc.") -------------------------------------------------------------------------------------
+
+        static readonly string[] Settings = { "thornwood", "gaol", "library", "rift" };
+        const float MiniWidth = 140f, MiniHeight = 100f, MapRow = 108f, Pip = 6f, PipGap = 3f;
+
+        // Each contract's setting as a miniature diorama (map_minis.py), down the map one under the other, left and right
+        // in turn, joined by a dotted road; beside each its name, how far she has come and a mark for each of its levels
+        // (lit where she has been, gold for a boss), her pennant on the one she is on; a sealed one darkened. A tap on a
+        // miniature chooses its contract.
+        void DrawLevelMap()
+        {
+            var company = session.Company;
+            var deepest = session.Meta.DeepestEver;
+            var contracts = ContractRules.All;
+            var map = Block("Map", 10f + contracts.Length * MapRow, "frame_panel_b4");
+            var width = ((RectTransform)canvas.transform).rect.width - Edge * 2f;
+            if (width <= 0f)
+                width = PixelUi.DesignWidth - Edge * 2f;
+            var anchors = new List<Vector2>();
+            for (var c = 0; c < contracts.Length; c++)
+            {
+                var contract = contracts[c];
+                var open = ContractRules.IsOpen(contract, company.Cleared);
+                var cleared = company.Cleared.Contains(contract.Id);
+                var chosen = contract.Id == selected;
+                var left = c % 2 == 0;
+                var top = 6f + c * MapRow;
+                var mx = left ? 6f : width - MiniWidth - 6f;
+
+                if (chosen)
+                {
+                    // A thin gold frame round the chosen one's miniature.
+                    foreach (var (fx, fy, fw, fh) in new[] { (mx - 3f, top - 3f, MiniWidth + 6f, 1f), (mx - 3f, top + MiniHeight + 2f, MiniWidth + 6f, 1f),
+                                 (mx - 3f, top - 3f, 1f, MiniHeight + 6f), (mx + MiniWidth + 2f, top - 3f, 1f, MiniHeight + 6f) })
+                    {
+                        var edge = UiStyle.Image(map, "Chosen", PixelUi.Gold);
+                        edge.raycastTarget = false;
+                        PixelUi.At(edge.rectTransform, fx, fy, fw, fh);
+                    }
+                }
+                var mini = PixelUi.Picture(map, contract.Name, "mini_" + Settings[Mathf.Min(c, Settings.Length - 1)]);
+                PixelUi.At(mini.rectTransform, mx, top, MiniWidth, MiniHeight);
+                mini.color = open ? Color.white : new Color(0.3f, 0.3f, 0.34f, 1f);
+                mini.raycastTarget = true;
+                var id = contract.Id;
+                var button = mini.gameObject.AddComponent<Button>();
+                button.targetGraphic = mini;
+                button.onClick.AddListener(() =>
+                {
+                    Sfx.Play(SoundId.Hint);
+                    selected = id;
+                    Redraw();
+                });
+                anchors.Add(new Vector2(mx + MiniWidth / 2f, top + MiniHeight * 0.62f));
+
+                // Beside it: the name, the state, the levels.
+                var tx = left ? mx + MiniWidth + 8f : 8f;
+                var tw = width - MiniWidth - 28f;
+                var name = PixelUi.Label(map, contract.Name.ToUpperInvariant(), PixelUi.TitleFont, chosen ? PixelUi.Gold : open ? PixelUi.GoldDim : PixelUi.TextDim);
+                PixelUi.At(name.rectTransform, tx, top + 24f, tw, 12f);
+                var reachedHere = cleared ? contract.Depths : Mathf.Clamp(deepest - contract.FirstDepth + 1, 0, contract.Depths);
+                var state = !open ? "Sealed" : cleared ? "<color=#7DB45A>Cleared</color>" : reachedHere > 0 ? $"{reachedHere} of {contract.Depths} levels" : "Not yet entered";
+                var line = PixelUi.Label(map, state, PixelUi.BodyFont, PixelUi.Text);
+                PixelUi.At(line.rectTransform, tx, top + 40f, tw, 10f);
+                for (var k = 0; k < contract.Depths; k++)
+                {
+                    var depth = contract.FirstDepth + k;
+                    var boss = DungeonRules.IsBossDepth(depth);
+                    var reached = open && (cleared || depth <= deepest);
+                    var colour = !open ? new Color(0.16f, 0.16f, 0.18f, 1f)
+                        : reached ? (boss ? PixelUi.Gold : new Color(0.55f, 0.75f, 0.45f, 1f))
+                        : boss ? PixelUi.GoldDim * 0.7f : new Color(0.25f, 0.27f, 0.22f, 1f);
+                    var pip = UiStyle.Image(map, "Level " + ContractRules.LevelCode(depth), colour);
+                    pip.raycastTarget = false;
+                    PixelUi.At(pip.rectTransform, tx + (k % 6) * (Pip + PipGap), top + 56f + (k / 6) * (Pip + PipGap), Pip, Pip);
+                    if (open && depth == deepest && !cleared)
+                    {
+                        var pin = PixelUi.Picture(map, "Her Pin", "map_pin");
+                        PixelUi.At(pin.rectTransform, tx + (k % 6) * (Pip + PipGap) - 2f, top + 56f + (k / 6) * (Pip + PipGap) - 13f, 10f, 16f);
+                    }
+                }
+            }
+            // The road between them: dots, bright where it leads into a contract that is open.
+            for (var i = 0; i + 1 < anchors.Count; i++)
+            {
+                var open = ContractRules.IsOpen(contracts[i + 1], company.Cleared);
+                var a = anchors[i];
+                var b = anchors[i + 1];
+                var bend = new Vector2((a.x + b.x) / 2f, (a.y + b.y) / 2f + 10f);
+                for (var t = 0.12f; t < 0.9f; t += 0.03f)
+                {
+                    var q = (1 - t) * (1 - t) * a + 2 * (1 - t) * t * bend + t * t * b;
+                    var dot = UiStyle.Image(map, "Road", open ? PixelUi.Gold : new Color(0.35f, 0.32f, 0.26f, 1f));
+                    dot.raycastTarget = false;
+                    PixelUi.At(dot.rectTransform, Mathf.Round(q.x) - 1f, Mathf.Round(q.y) - 1f, 2f, 2f);
+                    dot.transform.SetAsFirstSibling();
+                }
+            }
         }
 
         static bool DevTake => Debug.isDebugBuild;

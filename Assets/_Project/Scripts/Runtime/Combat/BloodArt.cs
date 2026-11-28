@@ -24,12 +24,14 @@ namespace ARPG
         public static readonly int[] Widths = { 10, 14, 18, 24, 30, 38, 46 };
 
         static Sprite[,] splats;
+        static Sprite[,] frosts;
         static Sprite[] chunks;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
             splats = null;
+            frosts = null;
             chunks = null;
         }
 
@@ -53,6 +55,47 @@ namespace ARPG
             variant = ((variant % Variants) + Variants) % Variants;
             var w = WidthIndex(size);
             return splats[w, variant] != null ? splats[w, variant] : splats[w, variant] = MakeSplat(variant, Mathf.Max(6, Widths[w] / PoolArt.Block));
+        }
+
+        /// <summary>
+        /// A patch of frost on the floor (Frost Trail, 2026-11-26, the owner: "leave marks on the ground while it is active,
+        /// not just sprites"): a splat's shape in pale ice, its rim a cold blue, cracks across it and glints of white.
+        /// </summary>
+        public static Sprite Frost(int variant, float size)
+        {
+            frosts ??= new Sprite[Widths.Length, Variants];
+            variant = ((variant % Variants) + Variants) % Variants;
+            var w = WidthIndex(size);
+            return frosts[w, variant] != null ? frosts[w, variant] : frosts[w, variant] = MakeFrost(variant, Mathf.Max(6, Widths[w] / PoolArt.Block));
+        }
+
+        static Sprite MakeFrost(int variant, int width)
+        {
+            var height = width / 2;
+            var rim = new Color32(120, 176, 222, 235);
+            var ice = new Color32(206, 234, 250, 190);
+            var crack = new Color32(140, 190, 230, 215);
+            var glint = new Color32(255, 255, 255, 245);
+            var pixels = new Color32[width * height];
+            var random = new System.Random(4441 + variant * 613);
+            var crackA = random.Next(width);
+            var crackB = random.Next(width);
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++)
+                {
+                    var shade = SplatShade(variant + 3, x, y, width, height);
+                    Color32 c;
+                    if (shade == 0)
+                        c = new Color32(0, 0, 0, 0);
+                    else if (shade == 1)
+                        c = rim;
+                    else if (Mathf.Abs(x - crackA - (y - height / 2) * 2) == 0 || Mathf.Abs(x - crackB + (y - height / 2) * 3) == 0)
+                        c = crack;
+                    else
+                        c = random.Next(9) == 0 ? glint : ice;
+                    pixels[x + y * width] = c;
+                }
+            return Make("Frost " + variant + " " + width, pixels, width, height);
         }
 
         /// <summary>A chunk of flesh, a few pixels across.</summary>

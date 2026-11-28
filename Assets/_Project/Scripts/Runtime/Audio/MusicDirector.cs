@@ -10,14 +10,18 @@ namespace ARPG
         Town,
         Dungeon,
         Boss,
+        // The Thornwood's own (2026-11-26): its levels, the forest contract.
+        Thornwood,
     }
 
     /// <summary>Which track plays where. Pure.</summary>
     public static class MusicRules
     {
-        /// <summary>The town's track in town, the boss's while the Cinder Warden fights, the dungeon's anywhere else.</summary>
-        public static MusicTrack For(string scene, bool bossFighting) =>
-            scene == SceneTravel.TownScene ? MusicTrack.Town : bossFighting ? MusicTrack.Boss : MusicTrack.Dungeon;
+        /// <summary>The town's track in town, the boss's while a boss fights, the Thornwood's on its forest levels
+        /// (2026-11-26), the dungeon's anywhere else.</summary>
+        public static MusicTrack For(string scene, bool bossFighting, bool forest = false) =>
+            scene == SceneTravel.TownScene ? MusicTrack.Town : bossFighting ? MusicTrack.Boss
+            : forest && scene == SceneTravel.DungeonScene ? MusicTrack.Thornwood : MusicTrack.Dungeon;
 
         /// <summary>The file under Resources (Audio/Music/&lt;name&gt;), made by ArtSource/tools/audio/make_music.py.</summary>
         public static string ResourcePath(MusicTrack track) => "Audio/Music/" + track.ToString().ToLowerInvariant();
@@ -90,7 +94,7 @@ namespace ARPG
             else if (Time.unscaledTime >= nextCheck)
             {
                 nextCheck = Time.unscaledTime + CheckSeconds;
-                var wanted = MusicRules.For(SceneManager.GetActiveScene().name, BossFighting());
+                var wanted = MusicRules.For(SceneManager.GetActiveScene().name, BossFighting(), DungeonRules.Forest);
                 if (!started || wanted != playing)
                     Switch(wanted);
             }

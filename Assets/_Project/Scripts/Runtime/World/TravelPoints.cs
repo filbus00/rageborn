@@ -168,18 +168,114 @@ namespace ARPG
             shadow.transform.localScale = new Vector3(0.9f, 0.9f * IsoMath.GroundSquash, 1f);
         }
 
+        /// <summary>A name over a thing in the world: sharp text on an overlay, in the menus' pixel font, placed over the
+        /// point each frame (2026-11-28, the owner: the keepers' names "are too pixelated"; they were a world text drawn
+        /// into the low-resolution world).</summary>
         public static void Label(Transform parent, string text, Color color, float height = 1.1f)
         {
-            var label = new GameObject("Label", typeof(TextMesh));
+            var label = new GameObject("Label");
             label.transform.SetParent(parent, false);
             label.transform.localPosition = new Vector3(0f, height, 0f);
-            var mesh = label.GetComponent<TextMesh>();
-            mesh.text = text;
-            mesh.anchor = TextAnchor.LowerCenter;
-            mesh.characterSize = 0.07f;
-            mesh.fontSize = 48;
-            mesh.color = color;
-            label.GetComponent<MeshRenderer>().sortingLayerName = GameSortingLayers.WorldUI;
+            label.AddComponent<WorldLabel>().Show(text, color);
+        }
+    }
+
+    /// <summary>
+    /// A name drawn sharp over a point in the world (2026-11-28): a Text on one overlay shared by every name, under the
+    /// HUD and the menus, in the menus' pixel font on whole menu pixels (as the loot's names are), with a dark outline;
+    /// placed over its point each frame, hidden with it.
+    /// </summary>
+    public class WorldLabel : MonoBehaviour
+    {
+        static Transform overlay;
+        static float scale = 1f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            overlay = null;
+            scale = 1f;
+        }
+
+        UnityEngine.UI.Text text;
+
+        static Transform Overlay
+        {
+            get
+            {
+                if (overlay != null)
+                    return overlay;
+                var go = new GameObject("World Names", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
+                DontDestroyOnLoad(go);
+                var canvas = go.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 4;
+                scale = PixelUi.Available ? PixelUi.Scale(Screen.width) : 1f;
+                canvas.pixelPerfect = PixelUi.Available;
+                var scaler = go.GetComponent<UnityEngine.UI.CanvasScaler>();
+                scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
+                scaler.scaleFactor = scale;
+                return overlay = go.transform;
+            }
+        }
+
+        public void Show(string value, Color color)
+        {
+            var go = new GameObject("Name " + value, typeof(RectTransform), typeof(UnityEngine.UI.Text), typeof(UnityEngine.UI.Outline));
+            go.transform.SetParent(Overlay, false);
+            text = go.GetComponent<UnityEngine.UI.Text>();
+            var pixel = PixelUi.Available;
+            text.font = pixel ? PixelUi.BodyFont : UiStyle.Body;
+            text.fontSize = pixel ? text.font.fontSize : 24;
+            text.alignment = TextAnchor.LowerCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            text.text = value;
+            text.color = color;
+            var outline = go.GetComponent<UnityEngine.UI.Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            outline.effectDistance = pixel ? new Vector2(1f, -1f) : new Vector2(2f, -2f);
+            var rect = (RectTransform)go.transform;
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.sizeDelta = new Vector2(10f, 10f);
+            Place();
+        }
+
+        void LateUpdate() => Place();
+
+        void Place()
+        {
+            if (text == null)
+                return;
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                text.enabled = false;
+                return;
+            }
+            var screen = cam.WorldToScreenPoint(transform.position);
+            text.enabled = screen.z > 0f;
+            // On whole menu pixels, so every letter's pixels are the same size.
+            text.rectTransform.position = new Vector3(Mathf.Round(screen.x / scale) * scale, Mathf.Round(screen.y / scale) * scale, 0f);
+        }
+
+        void OnEnable()
+        {
+            if (text != null)
+                text.gameObject.SetActive(true);
+        }
+
+        void OnDisable()
+        {
+            if (text != null)
+                text.gameObject.SetActive(false);
+        }
+
+        void OnDestroy()
+        {
+            if (text != null)
+                Destroy(text.gameObject);
         }
     }
 }

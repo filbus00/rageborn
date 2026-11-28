@@ -22,11 +22,16 @@ namespace ARPG.Tests
                 {
                     if (TownLayout.IsWallPart(pieces[i]) && TownLayout.IsWallPart(pieces[j]))
                         continue;
+                    // The palisade's sections touch one another and its gate, as a wall's blocks do (2026-11-28).
+                    if (IsPalisade(pieces[i]) && IsPalisade(pieces[j]))
+                        continue;
                     var d = pieces[i].Cell - pieces[j].Cell;
                     var apart = Mathf.Abs(d.x) > pieces[i].Half.x + pieces[j].Half.x || Mathf.Abs(d.y) > pieces[i].Half.y + pieces[j].Half.y;
                     Assert.IsTrue(apart, $"{pieces[i].Name} at {pieces[i].Cell} overlaps {pieces[j].Name} at {pieces[j].Cell}");
                 }
         }
+
+        static bool IsPalisade(TownLayout.Piece piece) => piece.Name.StartsWith("camp_palisade") || piece.Name == "camp_gate";
 
         [Test]
         public void TheCampsPeopleStandApart()
@@ -45,27 +50,28 @@ namespace ARPG.Tests
         }
 
         [Test]
-        public void TheWoodAroundTheCampIsClosed()
+        public void ThePalisadeIsClosed()
         {
-            // At every angle a ray from the middle crosses the wall of trees (footprints that touch), wherever the ragged
-            // edge lies there: no gap a person could pass.
+            // At every angle a ray from the middle crosses the palisade's footprints (or its shut gate) near the ragged
+            // edge: no gap a person could pass (2026-11-28).
             for (var angle = 0f; angle < 360f; angle += 0.5f)
             {
                 var a = angle * Mathf.Deg2Rad;
                 var direction = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
                 var edge = CampLayout.EdgeAt(a);
                 var blocked = false;
-                for (var r = edge; r <= edge + CampLayout.SolidDepth && !blocked; r += 0.1f)
+                for (var r = edge - 1f; r <= edge + 2f && !blocked; r += 0.1f)
                 {
                     var p = direction * r;
                     foreach (var piece in CampLayout.Pieces)
-                        if (piece.Half.x > 0.9f && Mathf.Abs(piece.Cell.x - p.x) <= piece.Half.x && Mathf.Abs(piece.Cell.y - p.y) <= piece.Half.y)
+                        if ((piece.Name.StartsWith("camp_palisade") || piece.Name == "camp_gate") &&
+                            Mathf.Abs(piece.Cell.x - p.x) <= piece.Half.x && Mathf.Abs(piece.Cell.y - p.y) <= piece.Half.y)
                         {
                             blocked = true;
                             break;
                         }
                 }
-                Assert.IsTrue(blocked, $"the wall is open at {angle} degrees");
+                Assert.IsTrue(blocked, $"the palisade is open at {angle} degrees");
             }
         }
 
@@ -82,41 +88,48 @@ namespace ARPG.Tests
             Assert.Greater(max - min, 4f);
             // And the camp's clear ground lies inside it everywhere, and the ground (48 cells each way) reaches past it.
             Assert.Greater(min, CampLayout.ClearingReach - 2);
-            Assert.Less(max + CampLayout.SolidDepth + CampLayout.OuterDepth, 48f);
         }
 
         [Test]
-        public void TheWoodThickensTowardTheEdge()
+        public void NoTreeStandsInsideThePalisade_AndTheForestOutsideIsThick()
         {
-            int Count(float from, float to)
-            {
-                var n = 0;
-                foreach (var piece in CampLayout.Pieces)
-                {
-                    if (!piece.Name.StartsWith("forest_"))
-                        continue;
-                    var past = CampLayout.PastEdge(piece.Cell.x, piece.Cell.y);
-                    if (past >= from && past < to)
-                        n++;
-                }
-                return n;
-            }
-            var outer = Count(-CampLayout.ThicketDepth, -CampLayout.ThicketDepth / 2f);
-            var inner = Count(-CampLayout.ThicketDepth / 2f, 0f);
-            Assert.Greater(outer, 0);
-            Assert.Greater(inner, outer);
-            Assert.Greater(Count(0f, CampLayout.SolidDepth), inner);
-        }
-
-        [Test]
-        public void SingleTreesStandAboutTheClearing()
-        {
-            var singles = 0;
+            // The owner, 2026-11-28: "Remove the trees in the camp and build palisade wall around the camp. Outside the
+            // palisade there should be a forest with new tree assets."
+            var outside = 0;
             foreach (var piece in CampLayout.Pieces)
-                if (piece.Name.StartsWith("forest_tree") && CampLayout.PastEdge(piece.Cell.x, piece.Cell.y) < -CampLayout.ThicketDepth)
-                    singles++;
-            // Two fewer since the fletcher's and the jeweller's spots were kept clear (2026-11-26).
-            Assert.Greater(singles, 8);
+            {
+                var tree = piece.Name.StartsWith("forest_tree") || piece.Name.StartsWith("camp_pine") || piece.Name.StartsWith("camp_broadleaf");
+                if (!tree)
+                    continue;
+                Assert.Greater(CampLayout.PastEdge(piece.Cell.x, piece.Cell.y), 1f, $"{piece.Name} at {piece.Cell} is inside the wall");
+                Assert.IsTrue(CampLayout.ForestReaches(piece.Cell.x, piece.Cell.y));
+                // None stands in front of the wall near enough to reach up over it.
+                Assert.GreaterOrEqual(CampLayout.BelowTheWall(piece.Cell.x, piece.Cell.y), CampLayout.FrontClearance, $"{piece.Name} at {piece.Cell} hides the wall");
+                outside++;
+            }
+            Assert.Greater(outside, 120);
+        }
+
+        [Test]
+        public void TheForestReachesPastTheCameraFromAnywhereInside()
+        {
+            // Her farthest points inside the wall, plus what the camera shows round her (about 8 units across, 17 up and
+            // down, on the iPhone 11), all fall where the forest and its ground reach.
+            for (var angle = 0f; angle < 360f; angle += 5f)
+            {
+                var a = angle * Mathf.Deg2Rad;
+                var edge = CampLayout.EdgeAt(a) - 1f;
+                var cell = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * edge;
+                var world = new Vector2((cell.x - cell.y) * 0.5f, (cell.x + cell.y) * 0.25f);
+                foreach (var corner in new[] { new Vector2(-8f, -17f), new Vector2(8f, -17f), new Vector2(-8f, 17f), new Vector2(8f, 17f) })
+                {
+                    var w = world + corner;
+                    // Back from world to cells: x = wx + 2 wy, y = 2 wy - wx.
+                    var cx = Mathf.RoundToInt(w.x + 2f * w.y);
+                    var cy = Mathf.RoundToInt(2f * w.y - w.x);
+                    Assert.IsTrue(CampLayout.ForestReaches(cx, cy) || CampLayout.PastEdge(cx, cy) < 0f, $"from {angle} degrees the view reaches {cx},{cy}");
+                }
+            }
         }
 
         [Test]

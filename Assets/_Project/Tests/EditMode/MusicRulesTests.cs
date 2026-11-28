@@ -13,6 +13,9 @@ namespace ARPG.Tests
             Assert.AreEqual(MusicTrack.Dungeon, MusicRules.For(SceneTravel.DungeonScene, false));
             Assert.AreEqual(MusicTrack.Boss, MusicRules.For(SceneTravel.DungeonScene, true));
             Assert.AreEqual(MusicTrack.Dungeon, MusicRules.For("Sandbox", false));
+            Assert.AreEqual(MusicTrack.Thornwood, MusicRules.For(SceneTravel.DungeonScene, false, true), "the Thornwood's own song");
+            Assert.AreEqual(MusicTrack.Boss, MusicRules.For(SceneTravel.DungeonScene, true, true));
+            Assert.AreEqual(MusicTrack.Town, MusicRules.For(SceneTravel.TownScene, false, true));
         }
 
         [Test]

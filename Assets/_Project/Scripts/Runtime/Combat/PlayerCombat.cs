@@ -783,7 +783,10 @@ namespace ARPG
                     if (target == null)
                         return false;
                     skillTarget = target;
-                    var ahead = CountInSweep(origin, aim, skill.Range, Mathf.Max(60f, skill.SpreadDegrees + 30f));
+                    // Counted toward the nearest enemy, where it will fly (2026-11-28), else along her aim.
+                    var toward = NearestInRange(origin);
+                    var fan = toward != null ? (toward.GroundPosition - origin).normalized : aim;
+                    var ahead = CountInSweep(origin, fan, skill.Range, Mathf.Max(60f, skill.SpreadDegrees + 30f));
                     if (own)
                         return ahead >= skill.MinEnemies;
                     break;
@@ -882,10 +885,18 @@ namespace ARPG
             if (skill.Kind == SkillKind.HomingShot && session.Equipment.Wears(LegendaryId.FalconersHood))
                 cooldown = Mathf.Max(0.5f, cooldown - Legendaries.FalconerCooldownCut);
             cooldowns[i] = cooldown * Mathf.Max(0.1f, 1f - cdr);
+            RecordCooldown(i);
             castTimer = GlobalCastSeconds;
             SkillCastCount++;
             focus.MarkCombat();
-            var direction = skillTarget != null ? (skillTarget.GroundPosition - origin).normalized : aim;
+            // Auto-aimed (2026-11-28, the owner: "Make it so that the special skills are auto aimed at the nearest enemy if
+            // there is anyone in attack range"): every arrow skill flies at the nearest enemy in reach and in sight; Kill
+            // Shot keeps the wounded one it is for.
+            var nearest = skill.Kind == SkillKind.KillShot ? null : NearestInRange(origin);
+            var direction = nearest != null ? (nearest.GroundPosition - origin).normalized
+                : skillTarget != null ? (skillTarget.GroundPosition - origin).normalized : aim;
+            if (nearest != null && skill.Kind != SkillKind.Barrage)
+                skillTarget = nearest;
             SkillCast?.Invoke(skill, direction);
             var firstShot = shots.Count;
 
@@ -985,6 +996,26 @@ namespace ARPG
                 if (candidates[i].IsAlive && InReach(origin, candidates[i], radius))
                     count++;
             return count;
+        }
+
+        /// <summary>The nearest living enemy within her basic attack's reach that she can see, or null.</summary>
+        EnemyController NearestInRange(Vector2 origin)
+        {
+            EnemyController best = null;
+            var bestDistance = float.MaxValue;
+            var reach = BasicRange;
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var enemy = candidates[i];
+                if (!enemy.IsAlive || !InReach(origin, enemy, reach))
+                    continue;
+                var distance = Vector2.Distance(origin, enemy.GroundPosition);
+                if (distance >= bestDistance || !enemies.Nav.HasLineOfSight(origin, enemy.GroundPosition))
+                    continue;
+                best = enemy;
+                bestDistance = distance;
+            }
+            return best;
         }
 
         // The nearest enemy in the skill's distance band that the character can see (walls block a throw).

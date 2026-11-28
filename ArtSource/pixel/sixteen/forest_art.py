@@ -459,12 +459,33 @@ def pelvis():
 
 
 def web_sac():
-    im = Img(14, 13)
-    for x1, y1 in [(0, 0), (13, 1), (0, 12), (13, 12), (7, 0)]:
-        im.line(7, 6, x1, y1, PAL["web"][0])
-    im.blob(7, 7, 3.5, 4.2, [PAL["web"][0], PAL["web"][1], PAL["web"][1], PAL["web"][1]])
-    im.set(6, 5, PAL["bone"][2])
-    return im.outline()
+    """The spiders' eggs (redrawn 2026-11-28, the owner: "rework the spider eggs and the spiders. they look bad"): a
+    cluster of five pale eggs bound in silk to the ground, each glowing amber inside like the Glowback's back, one cracked
+    open with a leg poking out, strands of web pulled out to the ground and up from it."""
+    im = Img(26, 22)
+    silk, silk_lit = PAL["web"][0], PAL["web"][1]
+    shell = ["4a3a58", "9a8aa8", "d0c4da", "f4eef8"]
+    rim = "241a2e"
+    # Back to front, each egg with its own dark rim so the four stay apart.
+    eggs = [(13, 8.5, 4.4, 4.8), (7, 12.5, 4.2, 4.6), (19, 12.5, 4.2, 4.6), (13, 15.5, 4.6, 4.6)]
+    for cx, cy, rx, ry in eggs:
+        im.blob(cx, cy, rx + 0.8, ry + 0.8, [rim] * 4)
+        im.blob(cx, cy, rx, ry, shell)
+        # A soft amber glow low inside the shell.
+        im.set(cx, cy + ry * 0.35, "ffcc3a"); im.set(cx + 1, cy + ry * 0.35, "c0781a")
+        im.set(cx, cy + ry * 0.35 - 1, "e0a83a")
+        im.set(cx - rx * 0.4, cy - ry * 0.45, shell[3])
+    # The top egg cracked, a violet leg poking out of the split.
+    for x, y in ((10, 6), (11, 5), (12, 6), (13, 5), (14, 6), (15, 5)):
+        im.set(x, y, rim)
+    im.line(13, 5, 14, 1, "7048b0"); im.line(14, 1, 16, 0, "7048b0"); im.set(16, 0, "b896e8")
+    im.outline()
+    # Silk: bands round the clutch and strands out to the ground, drawn after the outline so they stay fine.
+    im.line(2, 16, 24, 11, silk_lit)
+    im.line(3, 19, 23, 19, silk)
+    for x1, y1 in ((0, 21), (25, 21), (0, 8), (25, 7)):
+        im.line(13 + (-6 if x1 < 13 else 6), 14, x1, y1, silk)
+    return im
 
 
 def campfire():
@@ -785,6 +806,64 @@ def exit_post(mirror):
     return im
 
 
+def trail_gate(mirror):
+    """The gate over the forest's way on (2026-11-28, the owner: the exits "still look odd and easy to miss depending on
+    where they spawn, remove the arrows"): two rough-hewn posts standing either side of the trail's mouth, a crossbeam
+    lashed over them across the trail (rising up the screen to the left, as a line across a trail going up and right
+    lies; mirrored for the other), a board under it with the company's red arrow, a lit lantern hung at each post, ivy up
+    the posts. Taller than she is, so it stands out over the undergrowth."""
+    im = Img(44, 66)
+    wood, trunk, leaf = PAL["wood"], PAL["trunk"], PAL["green"]
+    # The posts: the left one lower down the screen (nearer), the right one higher (further off).
+    for (x, foot, top) in ((7, 63, 20), (36, 49, 6)):
+        im.rect(x - 2, top, x + 2, foot, wood[2])
+        im.line(x - 2, top, x - 2, foot, wood[3])
+        im.line(x + 2, top, x + 2, foot, wood[1])
+        im.line(x + 1, top + 2, x + 1, foot - 1, wood[1])
+        for y in range(top + 4, foot, 6):
+            im.set(x - 1, y, wood[1]); im.set(x, y + 1, wood[1])
+        # A cut top, and roots spreading at the foot.
+        im.line(x - 2, top - 1, x + 2, top - 1, wood[3])
+        im.line(x - 4, foot, x + 4, foot, trunk[1]); im.set(x - 4, foot - 1, trunk[2]); im.set(x + 4, foot - 1, trunk[0])
+        # Ivy winding up the post.
+        for k, y in enumerate(range(foot - 2, top + 8, -3)):
+            im.set(x + (-2 if k % 2 else 2), y, leaf[2 + (k % 2)])
+            im.set(x + (-3 if k % 2 else 3), y - 1, leaf[1])
+    # The crossbeam, lashed over both posts and running past them, rising to the right in the drawing (mirrored later).
+    for t in range(0, 41):
+        x = 2 + t
+        y = 19 - t * 14 / 34
+        im.set(x, round(y) - 1, wood[3])
+        im.set(x, round(y), wood[2])
+        im.set(x, round(y) + 1, wood[2])
+        im.set(x, round(y) + 2, wood[1])
+    for x, top in ((7, 20), (36, 6)):
+        y = round(19 - (x - 2) * 14 / 34)
+        im.line(x - 2, y - 1, x + 2, y + 3, PAL["canvas"][1]); im.line(x - 2, y + 2, x + 2, y - 1, PAL["canvas"][2])
+    # The board under the beam's middle: the company's red arrow pointing up the trail.
+    bx, by = 22, round(19 - 20 * 14 / 34) + 4
+    for k in range(9):
+        im.line(bx - 7, by + k - 2 + 3, bx + 7, by + k - 2 - 3, wood[2] if 0 < k < 8 else wood[1])
+    im.line(bx - 7, by - 2 + 3, bx + 7, by - 2 - 3, wood[3])
+    im.line(bx - 6, by + 3 + 2, bx + 4, by - 1 + 1, PAL["red"][1])
+    im.line(bx + 1, by + 2, bx + 4, by, PAL["red"][2]); im.line(bx + 2, by - 2, bx + 4, by, PAL["red"][2])
+    im.set(bx - 6, by + 4, PAL["red"][2]); im.set(bx - 5, by + 6, PAL["red"][0])
+    im.line(bx - 5, by - 2, bx - 5, by - 6 + 2, PAL["stone"][1]); im.line(bx + 5, by - 5, bx + 5, by - 9 + 2, PAL["stone"][1])
+    # A lantern hung from the beam inside each post: an iron frame, a bright flame.
+    for x in (12, 31):
+        y = round(19 - (x - 2) * 14 / 34) + 2
+        im.line(x, y, x, y + 3, PAL["stone"][1])
+        im.rect(x - 2, y + 4, x + 2, y + 10, PAL["stone"][1])
+        im.rect(x - 1, y + 5, x + 1, y + 9, PAL["fire"][2])
+        im.set(x, y + 6, PAL["fire"][3]); im.set(x, y + 7, PAL["fire"][3])
+        im.line(x - 2, y + 4, x + 2, y + 4, PAL["stone"][2])
+        im.line(x - 1, y + 11, x + 1, y + 11, PAL["stone"][0])
+    im.outline()
+    if mirror:
+        im.c = [row[::-1] for row in im.c]
+    return im
+
+
 def web_glob():
     """A spider's spit (2026-11-10, the owner: "The spiders need better looking ranged attacks"): a sticky white glob
     with strands trailing behind it, pointing along +x."""
@@ -828,7 +907,8 @@ def flask(kind):
 
 EXTRAS = {"chest_closed": chest, "chest_open": lambda: chest(True), "gold_coin": lambda: gold(0), "gold_pile_1": lambda: gold(1),
           "gold_pile_2": lambda: gold(2), "gold_pile_3": lambda: gold(3), "projectile_web": web_glob, "projectile_bolt": bolt,
-          "flask_molotov": lambda: flask("molotov"), "flask_poison": lambda: flask("poison"), "exit_post_x": lambda: exit_post(False), "exit_post_y": lambda: exit_post(True)}
+          "flask_molotov": lambda: flask("molotov"), "flask_poison": lambda: flask("poison"), "exit_post_x": lambda: exit_post(False), "exit_post_y": lambda: exit_post(True),
+          "trail_gate_x": lambda: trail_gate(True), "trail_gate_y": lambda: trail_gate(False)}
 EXTRAS.update({f"arrow_{k}": (lambda k=k: arrow(k)) for k in ("plain", "pierce", "fire", "frost", "lightning", "explosive")})
 EXTRAS.update({f"projectile_{k}": (lambda k=k: thrown(k)) for k in ("arrow", "knife", "axe", "blade", "bomb", "fireball")})
 

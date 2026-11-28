@@ -161,53 +161,93 @@ namespace ARPG
                 new TownLayout.Piece("camp_fletcher_bench", Fletcher.x - 3, Fletcher.y - 2, 1.4f, 0.5f),
                 new TownLayout.Piece("camp_jeweller_table", Jeweller.x + 3, Jeweller.y - 2, 1.0f, 0.5f, TownLayout.Glow.Lamp),
                 // The grave stone of the fallen, at the top right, with a tent behind.
-                new TownLayout.Piece("camp_grave", 17, 22, 1.6f, 0.8f),
+                new TownLayout.Piece("camp_grave", 16, 21, 1.6f, 0.8f),
                 new TownLayout.Piece("camp_tent_2", 0, 26, 1.9f, 1.5f),
             };
             var camp = pieces.Count;
-            var trampled = TrampledCells();
 
-            // Single trees standing about the clearing, well apart (a grid of six with a jitter, a coin toss each), never
-            // on the camp, its spots, its archers or its worn ground.
-            for (var gx = -30; gx <= 30; gx += 6)
-                for (var gy = -30; gy <= 30; gy += 6)
-                {
-                    var h = Hash(gx, gy);
-                    var x = gx + (int)(h % 3) - 1;
-                    var y = gy + (int)(h / 3 % 3) - 1;
-                    if (h / 9 % 100 >= 85 || PastEdge(x, y) > -ThicketDepth)
-                        continue;
-                    if (Overlaps(pieces, camp, x, y, 2.5f) || NearPoint(x, y, 2.5f) || trampled.Contains(new Vector2Int(x, y)))
-                        continue;
-                    pieces.Add(new TownLayout.Piece("forest_tree_" + (h / 2500 % 9 + 1), x, y, 0.6f, 0.6f));
-                }
-
-            // The wood: a thicket thinning out the way in, a wall of trees at the edge on every second cell (footprints
-            // touching), then trees beyond it, which she never reaches.
-            for (var x = -56; x <= 56; x += 2)
-                for (var y = -56; y <= 56; y += 2)
+            // The palisade (2026-11-28, the owner: "Remove the trees in the camp and build palisade wall around the camp"):
+            // a section of sharpened logs on every cell along the camp's ragged edge, footprints touching, so nothing
+            // passes; its gate at the bottom of the screen, below the start, shut.
+            var gate = GateCell();
+            for (var x = -45; x <= 45; x++)
+                for (var y = -45; y <= 45; y++)
                 {
                     var past = PastEdge(x, y);
+                    if (past < 0f || past >= 1.05f)
+                        continue;
+                    if ((new Vector2(x, y) - gate).magnitude < 2.2f)
+                        continue;
+                    pieces.Add(new TownLayout.Piece("camp_palisade_" + (Hash(x, y) % 3 + 1), x, y, 0.6f, 0.6f));
+                }
+            pieces.Add(new TownLayout.Piece("camp_gate", gate.x, gate.y, 1.6f, 1.6f));
+
+            // The forest outside (the owner: "Outside the palisade there should be a forest with new tree assets. Make sure
+            // that the forest outside streches further than the player view"): night pines and broad trees, close
+            // together from just outside the wall out past anything the camera can show from inside it
+            // (<see cref="ForestReaches"/>); none has a footprint, as she never gets out there.
+            var planted = new System.Collections.Generic.HashSet<Vector2Int>();
+            // Thinned (2026-11-28, the owner: "the forest in the camp is way too dense"): a tree on every third cell at
+            // most, about a third of those left as grass or a bush.
+            for (var x = -123; x <= 123; x += 3)
+                for (var y = -123; y <= 123; y += 3)
+                {
                     var h = Hash(x, y);
-                    if (past >= 0f && past <= SolidDepth)
-                    {
-                        pieces.Add(new TownLayout.Piece("forest_tree_" + (h % 9 + 1), x, y, 0.99f, 0.99f));
+                    var tx = x + (int)(h % 3) - 1;
+                    var ty = y + (int)(h / 3 % 3) - 1;
+                    if (PastEdge(tx, ty) < 1.6f || !ForestReaches(tx, ty) || (new Vector2(tx, ty) - gate).magnitude < 3.5f)
                         continue;
-                    }
-                    if (past < -ThicketDepth || past > SolidDepth + OuterDepth || (x / 2 + y / 2) % 2 != 0)
+                    var roll = h / 9 % 100;
+                    if (roll >= 85 || !planted.Add(new Vector2Int(tx, ty)))
                         continue;
-                    // Every other grid point, kept with a chance that grows toward the edge, so the wood closes in.
-                    var chance = past < 0f ? 0.1f + 0.75f * (past + ThicketDepth) / ThicketDepth : 0.7f;
-                    if (h / 7 % 100 >= chance * 100f)
-                        continue;
-                    var bush = past < 0f && h / 101 % 3 == 0;
-                    if (Overlaps(pieces, camp, x, y, (bush ? 0.4f : 0.6f) + 0.5f) || NearPoint(x, y, 1.5f))
-                        continue;
-                    pieces.Add(bush
-                        ? new TownLayout.Piece("forest_bush_" + (h / 303 % 3 + 1), x, y, 0.4f, 0.4f)
-                        : new TownLayout.Piece("forest_tree_" + (h / 909 % 9 + 1), x, y, 0.6f, 0.6f));
+                    var kind = h / 900 % 10;
+                    var name = kind < 6 ? "camp_pine_" + (kind % 3 + 1) : "camp_broadleaf_" + (kind % 3 + 1);
+                    if (roll >= 62)
+                        name = "forest_bush_" + (h / 7 % 3 + 1);
+                    // On the wall's near side (down the screen) a tall tree would stand in front of the wall and the camp:
+                    // there only low bushes until the trees are far enough down not to reach over it.
+                    if (BelowTheWall(tx, ty) < FrontClearance)
+                        name = "forest_bush_" + (h / 7 % 3 + 1);
+                    pieces.Add(new TownLayout.Piece(name, tx, ty, 0f, 0f));
                 }
             return pieces.ToArray();
+        }
+
+        /// <summary>How far down the screen (world units) the trees on the wall's near side keep from it, so that the
+        /// tallest (about 4.7 units) does not reach up over it.</summary>
+        public const float FrontClearance = 3.6f;
+
+        /// <summary>How far a cell lies below the wall straight up the screen from it, in world units; large where the wall
+        /// is not above it (the far side and the flanks), so only the near side keeps clear.</summary>
+        public static float BelowTheWall(int x, int y)
+        {
+            // Up the screen from the cell is +x +y in cells; walk up until the edge is crossed.
+            for (var k = 0; k < 40; k++)
+            {
+                var cx = x + k * 0.5f;
+                var cy = y + k * 0.5f;
+                if (Mathf.Sqrt(cx * cx + cy * cy) - EdgeAt(Mathf.Atan2(cy, cx)) <= 0f)
+                    return k * 0.25f;
+            }
+            return float.MaxValue;
+        }
+
+        /// <summary>The palisade's gate: the edge's cell straight down the screen from the camp's middle.</summary>
+        public static Vector2Int GateCell()
+        {
+            for (var r = 10; r < 60; r++)
+                if (PastEdge(-r, -r) >= 0f)
+                    return new Vector2Int(-r, -r);
+            return new Vector2Int(-24, -24);
+        }
+
+        /// <summary>Whether the camp's forest (and its ground) reaches a cell: an ellipse in world space past what the camera
+        /// shows with her anywhere inside the wall, 38 units across each way and 36 up and down.</summary>
+        public static bool ForestReaches(int x, int y)
+        {
+            var wx = (x - y) * 0.5f / 38f;
+            var wy = (x + y) * 0.25f / 36f;
+            return wx * wx + wy * wy <= 1f;
         }
 
         static uint Hash(int x, int y) => (uint)(x * 73856093 ^ y * 19349663);

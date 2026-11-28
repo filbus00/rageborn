@@ -23,6 +23,17 @@ namespace ARPG
         const float StepPiece = 0.25f;
         const float RegenPerSecond = 0.05f;
         const float GuardRadius = 2.5f;
+
+        // Bolder (2026-11-28, the owner: "Make the wolf somewhat more agresive. Make it run ahead and attack the mobs when
+        // they are close by. Let wolf keep attacking an enemy for 3 seconds if the player moves away before it runs back"):
+        // enemies this close to her are its prey even asleep, it runs this much faster while hunting, and it keeps on its
+        // prey this long after she has left it behind.
+        const float ProvokeRadius = 6f;
+        const float HuntSpeedFactor = 1.3f;
+        const float HoldSeconds = 3f;
+
+        EnemyController held;
+        float heldLeftAt = -1f;
         const float BodyRadius = 0.35f;
 
         // Its route round walls and trees (2026-11-07): a field of its own toward where it is going, remade when that
@@ -216,7 +227,7 @@ namespace ARPG
             routeTimer = Mathf.Max(0f, routeTimer - deltaTime);
             HookFeast();
             var rules = session.Pets;
-            var target = ChooseTarget(rules, playerGround);
+            var target = Hold(ChooseTarget(rules, playerGround), playerGround);
             Target = target;
             if (target != null)
                 UseTimedSkills(rules, target);
@@ -300,6 +311,29 @@ namespace ARPG
         }
 
 
+        // Its prey held (2026-11-28): while it picks one, that one; when she leaves it out of reach, it fights on for
+        // HoldSeconds before it gives up and runs back to her.
+        EnemyController Hold(EnemyController picked, Vector2 playerGround)
+        {
+            if (picked != null)
+            {
+                held = picked;
+                heldLeftAt = -1f;
+                return picked;
+            }
+            if (held == null || !held.IsAlive || Vector2.Distance(held.GroundPosition, playerGround) > LeashDistance - 2f)
+            {
+                held = null;
+                return null;
+            }
+            if (heldLeftAt < 0f)
+                heldLeftAt = Time.time;
+            if (Time.time - heldLeftAt <= HoldSeconds)
+                return held;
+            held = null;
+            return null;
+        }
+
         // The enemies the pet may consider, by its behaviours, then one of them by its targeting rule.
         EnemyController ChooseTarget(PetState rules, Vector2 playerGround)
         {
@@ -319,9 +353,10 @@ namespace ARPG
                 var enemy = near[i];
                 if (!enemy.IsAlive || Vector2.Distance(enemy.GroundPosition, playerGround) > radius + enemy.Definition.BodyRadius)
                     continue;
-                // Only what is on screen and awake, or her own target: running into a pack still asleep off screen
-                // woke it for her.
-                if (enemy != chosenByPlayer && (enemy.State == EnemyState.Idle || !enemies.InView(enemy.GroundPosition)))
+                // Only what is on screen, and awake or close by her, or her own target: running into a pack still asleep
+                // off screen woke it for her; one asleep close by it runs ahead and takes on (2026-11-28).
+                var asleepFar = enemy.State == EnemyState.Idle && Vector2.Distance(enemy.GroundPosition, playerGround) > ProvokeRadius;
+                if (enemy != chosenByPlayer && (asleepFar || !enemies.InView(enemy.GroundPosition)))
                     continue;
                 var rank = enemy.Definition.Rank;
                 if (rank == EnemyRank.Boss && rules.Has(PetBehaviour.HoldBackFromBosses))
@@ -462,7 +497,8 @@ namespace ARPG
             var distance = toGoal.magnitude;
             if (distance <= stopAt)
                 return;
-            var travel = Mathf.Min(distance - stopAt, definition.Speed * deltaTime);
+            var speed = definition.Speed * (Target != null ? HuntSpeedFactor : 1f);
+            var travel = Mathf.Min(distance - stopAt, speed * deltaTime);
             var direction = toGoal / distance;
             var nav = enemies != null && enemies.IsReady ? enemies.Nav : null;
             if (nav != null && !nav.HasClearWalk(ground, goal) && TryRoute(nav, goal, out var routed))

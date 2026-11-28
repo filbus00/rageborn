@@ -114,6 +114,11 @@ namespace ARPG
         /// <summary>The town: every cell the scene's ground has, a paved square and roads, mud and puddles.</summary>
         public static bool PaintTown(Tilemap ground)
         {
+            // The camp's ground reaches as far as its forest (2026-11-28, the owner: "the forest outside streches further
+            // than the player view so that the blue placeholder ground is not visible"): the scene's floor is laid on
+            // out to it, in the scene's own tile.
+            if (Features.Camp && ground != null)
+                ExtendCampGround(ground);
             var cells = new List<Vector2Int>();
             foreach (var cell in ground.cellBounds.allPositionsWithin)
                 if (ground.HasTile(cell))
@@ -127,6 +132,25 @@ namespace ARPG
                 return PaintDungeon(ground, cells, null, DungeonTheme.Cave, null, null);
             }
             return Paint(ground, cells, true, null, false);
+        }
+
+        static void ExtendCampGround(Tilemap ground)
+        {
+            TileBase tile = null;
+            foreach (var cell in ground.cellBounds.allPositionsWithin)
+                if ((tile = ground.GetTile(cell)) != null)
+                    break;
+            if (tile == null)
+                return;
+            var positions = new List<Vector3Int>();
+            for (var x = -124; x <= 124; x++)
+                for (var y = -124; y <= 124; y++)
+                    if (CampLayout.ForestReaches(x, y) && !ground.HasTile(new Vector3Int(x, y, 0)))
+                        positions.Add(new Vector3Int(x, y, 0));
+            var tiles = new TileBase[positions.Count];
+            for (var i = 0; i < tiles.Length; i++)
+                tiles[i] = tile;
+            ground.SetTiles(positions.ToArray(), tiles);
         }
 
         // Cells are drawn on worker threads (the road's long halls, 2026-10-06: about 10,000 cells took 1.2 s on one

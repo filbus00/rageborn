@@ -1342,31 +1342,39 @@ namespace ARPG
         void DressTrail(Trail cut, GameObject exit)
         {
             DarkenTrail(cut, exit.transform);
-            // Plainer than a dark path and a lantern (2026-11-24, the owner: "they are still not too clear"): glowing
-            // arrows down the trail's middle pointing in, lit one after another, and its name over the mouth.
-            TrailArrows.Add(exit.transform, CellWorld(cut.Mouth), StickToward(cut.Mouth, cut.Into),
-                ((Vector2)(CellWorld(cut.Mouth + cut.Into) - CellWorld(cut.Mouth))).magnitude);
-            TravelArt.Label(exit.transform, "Onward", new Color(1f, 0.85f, 0.45f), 1.9f);
-            var side = new Vector2Int(cut.Into.y, cut.Into.x);
-            var postSprite = WorldArt.Get(cut.Into == Vector2Int.right ? "exit_post_x" : "exit_post_y");
-            if (postSprite != null)
+            // A gate over the trail's mouth and a column of light rising from it over the canopy (2026-11-28, the owner:
+            // the exits "still look odd and easy to miss depending on where they spawn, remove the arrows"), in place of
+            // the arrows, the name and the signpost: the gate's two lanterns light the mouth; the column is seen from
+            // anywhere on the screen, over the trees.
+            var mouth = CellWorld(cut.Mouth);
+            var gateSprite = WorldArt.Get(cut.Into.x != 0 ? "trail_gate_x" : "trail_gate_y");
+            if (gateSprite != null)
             {
-                var post = new GameObject("Signpost", typeof(SpriteRenderer));
-                post.transform.SetParent(exit.transform, false);
-                post.transform.position = Elevation.World2(IsoMath.CellToGround(cut.Mouth - side * 2));
-                var r = post.GetComponent<SpriteRenderer>();
-                r.sprite = postSprite;
+                var gate = new GameObject("Trail Gate", typeof(SpriteRenderer));
+                gate.transform.SetParent(exit.transform, false);
+                gate.transform.position = mouth;
+                var r = gate.GetComponent<SpriteRenderer>();
+                r.sprite = gateSprite;
                 r.sortingLayerName = GameSortingLayers.Entities;
                 r.spriteSortPoint = SpriteSortPoint.Pivot;
                 WorldArt.Lit(r);
-                // Its lantern: a few sparks and a pool of light (2026-11-15).
-                Fires.Add((Vector2)post.transform.position + new Vector2(0f, 1.1f), FireKind.Lantern);
-                var lantern = WorldLights.Add(post.transform, new Color(1f, 0.78f, 0.4f), 1.2f, 0.3f, 4f, 0.9f);
-                if (lantern != null)
-                    post.AddComponent<FlickerLight>().Init(lantern, cut.Mouth.x * 1.3f);
-                var glow = GroundMarker.NewSprite("Glow", PixelMarks.Glow(0.9f), new Color(1f, 0.78f, 0.38f, 0.5f), post.transform, 2);
+                // A lantern on either side of the mouth: sparks, a pool of light each, and a warm glow on the ground.
+                var across = (Vector2)(CellWorld(cut.Mouth + new Vector2Int(cut.Into.y, cut.Into.x)) - mouth);
+                for (var side = -1; side <= 1; side += 2)
+                {
+                    var at = (Vector2)mouth + across * (0.8f * side) + new Vector2(0f, 1.5f);
+                    Fires.Add(at, FireKind.Lantern);
+                    var holder = new GameObject("Lantern");
+                    holder.transform.SetParent(gate.transform, false);
+                    holder.transform.position = at;
+                    var lantern = WorldLights.Add(holder.transform, new Color(1f, 0.78f, 0.4f), 1.2f, 0.3f, 4.5f, 0.9f);
+                    if (lantern != null)
+                        holder.AddComponent<FlickerLight>().Init(lantern, cut.Mouth.x * 1.3f + side);
+                }
+                var glow = GroundMarker.NewSprite("Glow", PixelMarks.Glow(1.4f), new Color(1f, 0.78f, 0.38f, 0.55f), gate.transform, 2);
                 glow.transform.localPosition = Vector3.zero;
             }
+            TrailBeacon.Add(exit.transform, mouth);
         }
 
         // The ground direction (as the stick gives it: screen x, y) a step along a trail takes.

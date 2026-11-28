@@ -151,6 +151,11 @@ namespace ARPG
 
         RectTransform rect;
         TalentState shownFor;
+
+        // The timers (2026-11-26): for each timed boon on the bar, its see-through fill rising through the icon.
+        readonly List<(TalentNode node, RectTransform fill, Image edge)> timers = new List<(TalentNode, RectTransform, Image)>();
+        static readonly Color FillColour = new Color(1f, 0.93f, 0.7f, 0.34f);
+        static readonly Color EdgeColour = new Color(1f, 0.97f, 0.85f, 0.75f);
         int shownSignature = -1;
         float checkTimer;
 
@@ -164,6 +169,7 @@ namespace ARPG
 
         void Update()
         {
+            UpdateTimers();
             checkTimer -= Time.unscaledDeltaTime;
             if (checkTimer > 0f)
                 return;
@@ -177,8 +183,28 @@ namespace ARPG
             Rebuild(talents);
         }
 
+        // Each frame: every timed boon's fill to its charge, its bright top edge with it.
+        void UpdateTimers()
+        {
+            var combat = PlayerCombat.Current;
+            for (var i = 0; i < timers.Count; i++)
+            {
+                var (node, fill, edge) = timers[i];
+                var charge = combat != null ? combat.BoonCharge(node) : -1f;
+                // Rising while it charges; gone when it is ready, so a clean icon is one about to fire.
+                var shown = charge >= 0f && charge < 0.999f;
+                if (fill.gameObject.activeSelf != shown)
+                    fill.gameObject.SetActive(shown);
+                if (!shown)
+                    continue;
+                fill.anchorMax = new Vector2(1f, charge);
+                edge.enabled = charge > 0.02f && charge < 0.999f;
+            }
+        }
+
         void Rebuild(TalentState talents)
         {
+            timers.Clear();
             for (var i = rect.childCount - 1; i >= 0; i--)
                 Destroy(rect.GetChild(i).gameObject);
             var index = 0;
@@ -193,6 +219,25 @@ namespace ARPG
                 icon.sprite = SpriteFor(node);
                 icon.raycastTarget = false;
                 UiStyle.Place(icon.rectTransform, new Vector2(0f, 1f), new Vector2(x, y), new Vector2(IconSize, IconSize));
+                if (PlayerCombat.IsTimed(node))
+                {
+                    // A see-through bar rising from the icon's foot as the boon charges, a bright line at its top.
+                    var fill = UiStyle.Image(icon.transform, "Timer", FillColour);
+                    fill.raycastTarget = false;
+                    var fillRect = fill.rectTransform;
+                    fillRect.anchorMin = new Vector2(0f, 0f);
+                    fillRect.anchorMax = new Vector2(1f, 0f);
+                    fillRect.offsetMin = new Vector2(4f, 4f);
+                    fillRect.offsetMax = new Vector2(-4f, -4f);
+                    var edge = UiStyle.Image(fillRect, "Edge", EdgeColour);
+                    edge.raycastTarget = false;
+                    edge.rectTransform.anchorMin = new Vector2(0f, 1f);
+                    edge.rectTransform.anchorMax = new Vector2(1f, 1f);
+                    edge.rectTransform.pivot = new Vector2(0.5f, 1f);
+                    edge.rectTransform.offsetMin = new Vector2(0f, -3f);
+                    edge.rectTransform.offsetMax = Vector2.zero;
+                    timers.Add((node, fillRect, edge));
+                }
                 if (node.MaxRanks > 1)
                 {
                     var label = UiStyle.Text(icon.transform, rank.ToString(), 22, UiStyle.Gold, TextAnchor.LowerRight, true);

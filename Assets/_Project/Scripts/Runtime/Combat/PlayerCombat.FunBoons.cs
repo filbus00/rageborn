@@ -378,6 +378,8 @@ namespace ARPG
                 {
                     iceTimer = FunBoonRules.IceEvery;
                     marks.Add(new GroundMark { Center = origin, Radius = FunBoonRules.IceRadius, Left = FunBoonRules.IceSeconds, Icy = true });
+                    // Frost on the floor for as long as the ice lasts (2026-11-26), with the shards thrown up over it.
+                    fx.AddFrost(Elevation.World2(origin), FunBoonRules.IceRadius * 2f, FunBoonRules.IceSeconds);
                     fx.FrostShards(Elevation.World2(origin), Vector2.up, 0.1f, 1.2f);
                 }
             }
