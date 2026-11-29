@@ -459,32 +459,21 @@ def pelvis():
 
 
 def web_sac():
-    """The spiders' eggs (redrawn 2026-11-28, the owner: "rework the spider eggs and the spiders. they look bad"): a
-    cluster of five pale eggs bound in silk to the ground, each glowing amber inside like the Glowback's back, one cracked
-    open with a leg poking out, strands of web pulled out to the ground and up from it."""
-    im = Img(26, 22)
-    silk, silk_lit = PAL["web"][0], PAL["web"][1]
-    shell = ["4a3a58", "9a8aa8", "d0c4da", "f4eef8"]
-    rim = "241a2e"
-    # Back to front, each egg with its own dark rim so the four stay apart.
-    eggs = [(13, 8.5, 4.4, 4.8), (7, 12.5, 4.2, 4.6), (19, 12.5, 4.2, 4.6), (13, 15.5, 4.6, 4.6)]
-    for cx, cy, rx, ry in eggs:
-        im.blob(cx, cy, rx + 0.8, ry + 0.8, [rim] * 4)
+    """The spiders' eggs (2026-10-26; redrawn 2026-11-29, the owner: "I want the egg asset to be bundle of three small
+    eggs"): three small pale eggs bundled together, two below and one on top, shaded round and glowing faintly amber
+    low inside, a couple of silk threads wound round them and out to the ground."""
+    im = Img(14, 13)
+    shell = ["8a8070", "c8bea8", "ece4d2", "fffaf0"]
+    # The top egg first, then the two in front of it, each with its own dark rim so the three read apart.
+    for cx, cy, rx, ry in ((7.0, 4.4, 2.8, 3.2), (4.4, 8.8, 3.0, 3.3), (9.8, 8.8, 3.0, 3.3)):
+        im.blob(cx, cy, rx + 0.9, ry + 0.9, [PAL["K"]] * 4)
         im.blob(cx, cy, rx, ry, shell)
-        # A soft amber glow low inside the shell.
-        im.set(cx, cy + ry * 0.35, "ffcc3a"); im.set(cx + 1, cy + ry * 0.35, "c0781a")
-        im.set(cx, cy + ry * 0.35 - 1, "e0a83a")
-        im.set(cx - rx * 0.4, cy - ry * 0.45, shell[3])
-    # The top egg cracked, a violet leg poking out of the split.
-    for x, y in ((10, 6), (11, 5), (12, 6), (13, 5), (14, 6), (15, 5)):
-        im.set(x, y, rim)
-    im.line(13, 5, 14, 1, "7048b0"); im.line(14, 1, 16, 0, "7048b0"); im.set(16, 0, "b896e8")
+        im.set(cx, cy + 1, "e8a838")
+        im.set(cx + 1, cy + 1, "c07820")
     im.outline()
-    # Silk: bands round the clutch and strands out to the ground, drawn after the outline so they stay fine.
-    im.line(2, 16, 24, 11, silk_lit)
-    im.line(3, 19, 23, 19, silk)
-    for x1, y1 in ((0, 21), (25, 21), (0, 8), (25, 7)):
-        im.line(13 + (-6 if x1 < 13 else 6), 14, x1, y1, silk)
+    # A thread wound over them and two out to the ground.
+    im.line(3, 6, 11, 4, PAL["web"][1])
+    im.line(0, 12, 2, 11, PAL["web"][0]); im.line(13, 12, 12, 11, PAL["web"][0])
     return im
 
 
