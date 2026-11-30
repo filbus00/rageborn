@@ -76,6 +76,13 @@ namespace ARPG
         static readonly List<Color32[]> groundColours = new List<Color32[]>();
         static readonly Dictionary<Vector2Int, (int mesh, int vertex)> quads = new Dictionary<Vector2Int, (int, int)>();
         static readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
+#if UNITY_EDITOR
+        /// <summary>A checksum of the last ground painted, reset at each paint (editor only).</summary>
+        public static long PaintedChecksum;
+
+        /// <summary>Works every pixel out on its own, as before the block table, to compare against (editor only).</summary>
+        public static bool EveryPixelFresh;
+#endif
         static readonly List<Vector3Int> positions = new List<Vector3Int>();
         static readonly List<TileBase> tiles = new List<TileBase>();
         static Color32[] cellPixels = new Color32[SampleUnit * SampleUnit / 2];
@@ -186,6 +193,9 @@ namespace ARPG
             Release();
             positions.Clear();
             tiles.Clear();
+#if UNITY_EDITOR
+            PaintedChecksum = 17;
+#endif
             meshMode = town || (raisedCells == null || raisedCells.Count == 0) && (sunkenCells == null || sunkenCells.Count == 0);
             paintedGround = ground;
 
@@ -254,6 +264,11 @@ namespace ARPG
                 filterMode = FilterMode.Point,
                 wrapMode = TextureWrapMode.Clamp,
             };
+#if UNITY_EDITOR
+            // A checksum of everything painted, to prove a faster painter draws the same pixels (editor only).
+            foreach (var c in atlas)
+                PaintedChecksum = PaintedChecksum * 31 + (c.r | c.g << 8 | c.b << 16 | c.a << 24);
+#endif
             texture.SetPixels32(atlas);
             texture.Apply(false, true);
             made.Add(texture);
@@ -399,6 +414,7 @@ namespace ARPG
         /// <summary>One cell's diamond into a buffer, a touch wide (as PixelArt.CutDiamond), clear outside.</summary>
         static void DrawCell(Vector2Int cell, bool town, Color32[] cellPixels)
         {
+            NewBlocks();
             var centre = IsoMath.CellToGround(cell);
             // A cell far from every path needs no per-pixel distance.
             var nearPath = town && NearestPath(centre) < GroundRules.PathHalfWidth * 1.25f + 1.2f;
@@ -433,9 +449,13 @@ namespace ARPG
                     var g = new Vector2(centre.x + (x + 0.5f - tileW * 0.5f) / tileW, centre.y + 2f * (y + 0.5f - tileH * 0.5f) / tileW);
                     if (gaolFloorOn)
                     {
-                        // The gaol's flagstones, read on the screen's grid in blocks, under a slow damp drift.
+                        // The gaol's flagstones, read on the screen's grid in blocks, under a slow damp drift: the same for
+                        // every pixel of a block, so worked out once a block (2026-11-29).
                         ForestBlockOf(g, out var fx, out var fy, out var fm);
-                        cellPixels[i] = Scale(ownFloor[Wrap(fx, ownFloorSize) + Wrap(fy, ownFloorSize) * ownFloorSize], GroundRules.GaolShade(fm));
+                        var slot = BlockSlot(fx, fy, out var fresh);
+                        if (fresh)
+                            blockColour[slot] = Scale(ownFloor[Wrap(fx, ownFloorSize) + Wrap(fy, ownFloorSize) * ownFloorSize], GroundRules.GaolShade(fm));
+                        cellPixels[i] = blockColour[slot];
                         continue;
                     }
                     if (!town && dungeonTheme == DungeonTheme.Crypt && cryptFloor != null)
@@ -450,14 +470,22 @@ namespace ARPG
                         // The grass and the path frayed into each other along their edge (2026-10-27), the amount worked
                         // out once a pixel (it was twice: once to pick the layer). The pictures are read on the screen's
                         // grid: the pixel's world position (ground y halved) at the screen's pixels a unit.
+                        // Everything but the drift is the same for every pixel of a screen block (4 x 4 of the tile's), so it
+                        // is worked out once a block (2026-11-29, the owner: "make the ground painting faster too").
                         ForestBlockOf(g, out var gx, out var gy, out var gm);
-                        var blade = forestGrass[Wrap(gx, forestGrassSize) + Wrap(gy, forestGrassSize) * forestGrassSize];
-                        var earth = forestPath[Wrap(gx, forestPathSize) + Wrap(gy, forestPathSize) * forestPathSize];
-                        var amount = GroundRules.ForestGrassAmount(gm);
-                        var share = GroundRules.ForestGrassShare(amount, Light(blade), forestGrassMean, GroundRules.ForestClump(gx, gy));
+                        var slot = BlockSlot(gx, gy, out var fresh);
+                        if (fresh)
+                        {
+                            var blade = forestGrass[Wrap(gx, forestGrassSize) + Wrap(gy, forestGrassSize) * forestGrassSize];
+                            var amount = GroundRules.ForestGrassAmount(gm);
+                            var grassy = GroundRules.ForestGrassShare(amount, Light(blade), forestGrassMean, GroundRules.ForestClump(gx, gy)) > 0f;
+                            blockGrass[slot] = grassy;
+                            blockColour[slot] = grassy ? blade : forestPath[Wrap(gx, forestPathSize) + Wrap(gy, forestPathSize) * forestPathSize];
+                            blockRim[slot] = grassy ? 1f : GroundRules.PathRim(amount);
+                        }
                         float u = Mathf.Clamp01(g.x - centre.x + 0.5f), v = Mathf.Clamp01(g.y - centre.y + 0.5f);
                         var drift = Mathf.Lerp(Mathf.Lerp(s00, s10, u), Mathf.Lerp(s01, s11, u), v);
-                        cellPixels[i] = share > 0f ? Tone(blade, drift) : Scale(earth, drift * GroundRules.PathRim(amount));
+                        cellPixels[i] = blockGrass[slot] ? Tone(blockColour[slot], drift) : Scale(blockColour[slot], drift * blockRim[slot]);
                         continue;
                     }
                     var s = Wrap(Mathf.FloorToInt(g.x * SampleUnit)) + Wrap(Mathf.FloorToInt(g.y * SampleUnit)) * SourceSize;
@@ -587,6 +615,64 @@ namespace ARPG
         /// <summary>The forest floor is read in blocks of this many screen pixels (2026-11-07, the 16x16 style: each drawn
         /// pixel is 2 of the screen's), so its grass, paths and their frayed edge are as coarse as the characters.</summary>
         const int ForestBlock = 2;
+
+        // The blocks one cell has worked out (2026-11-29): a small table a worker thread, keyed by the block, its entries
+        // valid for the cell being drawn (stamped with the cell's number), so a block is worked out once a cell.
+        const int BlockTable = 512;
+        [System.ThreadStatic] static int[] blockX, blockY, blockStamp;
+        [System.ThreadStatic] static Color32[] blockColour;
+        [System.ThreadStatic] static bool[] blockGrass;
+        [System.ThreadStatic] static float[] blockRim;
+        [System.ThreadStatic] static int stamp;
+
+        static void NewBlocks()
+        {
+            if (blockStamp == null)
+            {
+                blockX = new int[BlockTable];
+                blockY = new int[BlockTable];
+                blockStamp = new int[BlockTable];
+                blockColour = new Color32[BlockTable];
+                blockGrass = new bool[BlockTable];
+                blockRim = new float[BlockTable];
+            }
+            stamp++;
+            if (stamp == 0)
+            {
+                System.Array.Clear(blockStamp, 0, BlockTable);
+                stamp = 1;
+            }
+        }
+
+        /// <summary>The table slot of a block for the cell being drawn; fresh when it is not worked out yet.</summary>
+        static int BlockSlot(int x, int y, out bool fresh)
+        {
+            var slot = (int)(((uint)(x * 73856093) ^ (uint)(y * 19349663)) % BlockTable);
+#if UNITY_EDITOR
+            if (EveryPixelFresh)
+            {
+                fresh = true;
+                return slot;
+            }
+#endif
+            while (true)
+            {
+                if (blockStamp[slot] != stamp)
+                {
+                    blockStamp[slot] = stamp;
+                    blockX[slot] = x;
+                    blockY[slot] = y;
+                    fresh = true;
+                    return slot;
+                }
+                if (blockX[slot] == x && blockY[slot] == y)
+                {
+                    fresh = false;
+                    return slot;
+                }
+                slot = (slot + 1) % BlockTable;
+            }
+        }
 
         /// <summary>A ground point's block: its place in the forest's pictures and the ground point at its middle.</summary>
         static void ForestBlockOf(Vector2 g, out int gx, out int gy, out Vector2 middle)
