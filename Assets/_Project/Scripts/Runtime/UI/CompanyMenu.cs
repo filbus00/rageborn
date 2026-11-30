@@ -41,6 +41,10 @@ namespace ARPG
 
         public static bool IsShown => current != null && current.canvas != null && current.canvas.enabled;
 
+        /// <summary>The company's own pages are up: the whole menu over the hub, or the contracts board over the camp
+        /// (the keepers' pages are the camp's). The menu's music plays (2026-11-29).</summary>
+        public static bool ShowsCompany => IsShown && (!Features.Camp || current.page == Page.Contracts);
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Create()
         {
@@ -65,7 +69,10 @@ namespace ARPG
                 return;
             }
             if (canvas == null)
+            {
                 Build();
+                LoadTimer.Mark("company menu");
+            }
             if (session != GameSession.Current)
             {
                 if (session != null)

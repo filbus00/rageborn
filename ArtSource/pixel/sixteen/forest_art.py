@@ -764,89 +764,45 @@ def thrown(kind):
 
 
 def exit_post(mirror):
-    """The sign at the mouth of the forest's way on (2026-11-10, in place of the gate): a log post with a lantern hung lit
-    from its top and a board cut to an arrow pointing up the trail (up and to the right, or up and to the left
-    mirrored), the company's red mark on it."""
-    im = Img(18, 30)
-    wood = PAL["wood"]
-    im.rect(7, 6, 9, 28, wood[2])
-    im.line(7, 6, 7, 28, wood[3]); im.line(9, 6, 9, 28, wood[1])
-    for y in range(10, 28, 5):
-        im.set(8, y, wood[1])
-    # The arrow board, tilted up toward the trail.
-    for k in range(9):
-        x, y = 9 + k, 13 - k // 2
-        im.set(x, y, wood[3]); im.set(x, y + 1, wood[2]); im.set(x, y + 2, wood[1])
-    im.set(17, 8, wood[2]); im.set(16, 7, wood[3]); im.set(16, 11, wood[1]); im.set(17, 9, wood[2])
-    im.set(12, 12, PAL["red"][2]); im.set(13, 12, PAL["red"][1]); im.set(14, 11, PAL["red"][2])
-    # The lantern on a hook from the post's top.
-    im.line(8, 3, 8, 5, PAL["stone"][1]); im.line(5, 3, 8, 3, PAL["stone"][1])
-    im.rect(3, 4, 6, 9, PAL["stone"][1])
-    im.rect(4, 5, 5, 8, PAL["fire"][2])
-    im.set(4, 6, PAL["fire"][3]); im.set(5, 6, PAL["fire"][3])
-    im.line(3, 4, 6, 4, PAL["stone"][2])
-    # Its foot in the ground.
-    for x in range(5, 12):
-        if x % 2:
-            im.set(x, 29, PAL["trunk"][1])
-    im.outline()
-    if mirror:
-        im.c = [row[::-1] for row in im.c]
-    return im
-
-
-def trail_gate(mirror):
-    """The gate over the forest's way on (2026-11-28, the owner: the exits "still look odd and easy to miss depending on
-    where they spawn, remove the arrows"): two rough-hewn posts standing either side of the trail's mouth, a crossbeam
-    lashed over them across the trail (rising up the screen to the left, as a line across a trail going up and right
-    lies; mirrored for the other), a board under it with the company's red arrow, a lit lantern hung at each post, ivy up
-    the posts. Taller than she is, so it stands out over the undergrowth."""
-    im = Img(44, 66)
-    wood, trunk, leaf = PAL["wood"], PAL["trunk"], PAL["green"]
-    # The posts: the left one lower down the screen (nearer), the right one higher (further off).
-    for (x, foot, top) in ((7, 63, 20), (36, 49, 6)):
-        im.rect(x - 2, top, x + 2, foot, wood[2])
-        im.line(x - 2, top, x - 2, foot, wood[3])
-        im.line(x + 2, top, x + 2, foot, wood[1])
-        im.line(x + 1, top + 2, x + 1, foot - 1, wood[1])
-        for y in range(top + 4, foot, 6):
-            im.set(x - 1, y, wood[1]); im.set(x, y + 1, wood[1])
-        # A cut top, and roots spreading at the foot.
-        im.line(x - 2, top - 1, x + 2, top - 1, wood[3])
-        im.line(x - 4, foot, x + 4, foot, trunk[1]); im.set(x - 4, foot - 1, trunk[2]); im.set(x + 4, foot - 1, trunk[0])
-        # Ivy winding up the post.
-        for k, y in enumerate(range(foot - 2, top + 8, -3)):
-            im.set(x + (-2 if k % 2 else 2), y, leaf[2 + (k % 2)])
-            im.set(x + (-3 if k % 2 else 3), y - 1, leaf[1])
-    # The crossbeam, lashed over both posts and running past them, rising to the right in the drawing (mirrored later).
-    for t in range(0, 41):
-        x = 2 + t
-        y = 19 - t * 14 / 34
-        im.set(x, round(y) - 1, wood[3])
-        im.set(x, round(y), wood[2])
-        im.set(x, round(y) + 1, wood[2])
-        im.set(x, round(y) + 2, wood[1])
-    for x, top in ((7, 20), (36, 6)):
-        y = round(19 - (x - 2) * 14 / 34)
-        im.line(x - 2, y - 1, x + 2, y + 3, PAL["canvas"][1]); im.line(x - 2, y + 2, x + 2, y - 1, PAL["canvas"][2])
-    # The board under the beam's middle: the company's red arrow pointing up the trail.
-    bx, by = 22, round(19 - 20 * 14 / 34) + 4
-    for k in range(9):
-        im.line(bx - 7, by + k - 2 + 3, bx + 7, by + k - 2 - 3, wood[2] if 0 < k < 8 else wood[1])
-    im.line(bx - 7, by - 2 + 3, bx + 7, by - 2 - 3, wood[3])
-    im.line(bx - 6, by + 3 + 2, bx + 4, by - 1 + 1, PAL["red"][1])
-    im.line(bx + 1, by + 2, bx + 4, by, PAL["red"][2]); im.line(bx + 2, by - 2, bx + 4, by, PAL["red"][2])
-    im.set(bx - 6, by + 4, PAL["red"][2]); im.set(bx - 5, by + 6, PAL["red"][0])
-    im.line(bx - 5, by - 2, bx - 5, by - 6 + 2, PAL["stone"][1]); im.line(bx + 5, by - 5, bx + 5, by - 9 + 2, PAL["stone"][1])
-    # A lantern hung from the beam inside each post: an iron frame, a bright flame.
-    for x in (12, 31):
-        y = round(19 - (x - 2) * 14 / 34) + 2
-        im.line(x, y, x, y + 3, PAL["stone"][1])
-        im.rect(x - 2, y + 4, x + 2, y + 10, PAL["stone"][1])
-        im.rect(x - 1, y + 5, x + 1, y + 9, PAL["fire"][2])
-        im.set(x, y + 6, PAL["fire"][3]); im.set(x, y + 7, PAL["fire"][3])
-        im.line(x - 2, y + 4, x + 2, y + 4, PAL["stone"][2])
-        im.line(x - 1, y + 11, x + 1, y + 11, PAL["stone"][0])
+    """The sign at the mouth of the forest's way on (2026-11-10; drawn half as big again 2026-11-29, the owner: "Go back to
+    the sign, make it bigger"): a stout log post with a lit lantern hung from an iron arm at its top, a board cut to an
+    arrow pointing up the trail (up and to the right, or up and to the left mirrored) with the company's red mark on it,
+    and its foot set in a heap of stones."""
+    im = Img(28, 46)
+    wood, trunk = PAL["wood"], PAL["trunk"]
+    # The post.
+    im.rect(12, 8, 15, 42, wood[2])
+    im.line(12, 8, 12, 42, wood[3]); im.line(15, 8, 15, 42, wood[1]); im.line(14, 10, 14, 41, wood[1])
+    for y in range(12, 41, 6):
+        im.set(13, y, wood[1]); im.set(13, y + 1, wood[0])
+    im.line(11, 7, 16, 7, wood[3])
+    # The arrow board: a plank nailed across the post, tilted a little up toward the trail, cut to a point at the right,
+    # the company's red arrow painted on it.
+    for x in range(10, 25):
+        lift = (x - 10) // 6
+        top = 17 - lift
+        im.set(x, top, wood[3])
+        for y in range(top + 1, top + 5):
+            im.set(x, y, wood[2] if y < top + 4 else wood[1])
+        im.set(x, top + 5, wood[0])
+    for k in range(4):
+        for y in range(15 + k - 1, 22 - k - 1):
+            im.set(25 + k, y - 2, wood[2] if k < 3 else wood[1])
+    im.line(25, 13, 28, 16, wood[3])
+    im.line(13, 18, 22, 17, PAL["red"][1]); im.line(13, 19, 22, 18, PAL["red"][1])
+    im.line(20, 15, 23, 17, PAL["red"][2]); im.line(20, 20, 23, 18, PAL["red"][0])
+    im.set(13, 17, wood[1]); im.set(22, 20, wood[1])
+    # The lantern on an iron arm from the post's top, glowing.
+    im.line(13, 5, 13, 7, PAL["stone"][1]); im.line(6, 5, 13, 5, PAL["stone"][1]); im.line(6, 5, 6, 7, PAL["stone"][1])
+    im.rect(3, 8, 9, 17, PAL["stone"][1])
+    im.line(3, 8, 9, 8, PAL["stone"][2]); im.line(3, 17, 9, 17, PAL["stone"][0])
+    im.rect(4, 9, 8, 16, PAL["fire"][1])
+    im.rect(5, 10, 7, 15, PAL["fire"][2])
+    im.rect(5, 11, 6, 13, PAL["fire"][3])
+    im.line(6, 9, 6, 16, PAL["stone"][1])
+    # Its foot in a heap of stones.
+    for x, y, r in ((9, 43, 2.4), (18, 43, 2.6), (13.5, 44, 3.0)):
+        im.blob(x, y, r, 1.8, PAL["stone"])
     im.outline()
     if mirror:
         im.c = [row[::-1] for row in im.c]
@@ -896,8 +852,7 @@ def flask(kind):
 
 EXTRAS = {"chest_closed": chest, "chest_open": lambda: chest(True), "gold_coin": lambda: gold(0), "gold_pile_1": lambda: gold(1),
           "gold_pile_2": lambda: gold(2), "gold_pile_3": lambda: gold(3), "projectile_web": web_glob, "projectile_bolt": bolt,
-          "flask_molotov": lambda: flask("molotov"), "flask_poison": lambda: flask("poison"), "exit_post_x": lambda: exit_post(False), "exit_post_y": lambda: exit_post(True),
-          "trail_gate_x": lambda: trail_gate(True), "trail_gate_y": lambda: trail_gate(False)}
+          "flask_molotov": lambda: flask("molotov"), "flask_poison": lambda: flask("poison"), "exit_post_x": lambda: exit_post(False), "exit_post_y": lambda: exit_post(True)}
 EXTRAS.update({f"arrow_{k}": (lambda k=k: arrow(k)) for k in ("plain", "pierce", "fire", "frost", "lightning", "explosive")})
 EXTRAS.update({f"projectile_{k}": (lambda k=k: thrown(k)) for k in ("arrow", "knife", "axe", "blade", "bomb", "fireball")})
 

@@ -65,6 +65,17 @@ namespace ARPG
         static Color32[] ownFloor;
         static int ownFloorSize;
         static readonly List<Object> made = new List<Object>();
+        // The ground drawn as meshes (2026-11-29, the owner: "see if you can get the game to load faster"): one mesh an
+        // atlas, a quad a cell where its tile was, so the picture is the same; the tilemap keeps one shared blank tile a
+        // cell for everything that asks where the floor is. A tile a cell cost a second of every load on the iPhone 11.
+        // Not for levels with raised or sunken floors, whose cells move to lifted tilemaps (DungeonLevel.Layer).
+        static bool meshMode;
+        static Tilemap paintedGround;
+        static Tile blank;
+        static readonly List<Mesh> groundMeshes = new List<Mesh>();
+        static readonly List<Color32[]> groundColours = new List<Color32[]>();
+        static readonly Dictionary<Vector2Int, (int mesh, int vertex)> quads = new Dictionary<Vector2Int, (int, int)>();
+        static readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         static readonly List<Vector3Int> positions = new List<Vector3Int>();
         static readonly List<TileBase> tiles = new List<TileBase>();
         static Color32[] cellPixels = new Color32[SampleUnit * SampleUnit / 2];
@@ -82,6 +93,11 @@ namespace ARPG
             riftFloor = null;
             ownFloor = null;
             made.Clear();
+            meshMode = false;
+            paintedGround = null;
+            groundMeshes.Clear();
+            groundColours.Clear();
+            quads.Clear();
         }
 
         /// <summary>Whether the four source textures are in and readable.</summary>
@@ -170,6 +186,8 @@ namespace ARPG
             Release();
             positions.Clear();
             tiles.Clear();
+            meshMode = town || (raisedCells == null || raisedCells.Count == 0) && (sunkenCells == null || sunkenCells.Count == 0);
+            paintedGround = ground;
 
             var columns = AtlasSize / SlotW;
             var rows = AtlasSize / SlotH;
@@ -214,7 +232,7 @@ namespace ARPG
                 pending.Clear();
                 for (var n = a * perAtlas; n < Mathf.Min(cells.Count, (a + 1) * perAtlas); n++)
                     pending.Add((cells[n], n % perAtlas));
-                Flush(atlases[a], heights[a], pending, columns);
+                Flush(ground, atlases[a], heights[a], pending, columns);
             }
 
             LoadTimer.Mark("ground: atlases, tiles");
@@ -222,11 +240,13 @@ namespace ARPG
             ground.SetTiles(positions.ToArray(), tiles.ToArray());
             positions.Clear();
             tiles.Clear();
+            if (meshMode && ground.TryGetComponent<TilemapRenderer>(out var tilemapRenderer))
+                tilemapRenderer.enabled = false;
             LoadTimer.Mark("ground: set tiles");
             return true;
         }
 
-        static void Flush(Color32[] atlas, int height, List<(Vector2Int cell, int slot)> pending, int columns)
+        static void Flush(Tilemap ground, Color32[] atlas, int height, List<(Vector2Int cell, int slot)> pending, int columns)
         {
             var texture = new Texture2D(AtlasSize, height, TextureFormat.RGBA32, false)
             {
@@ -237,6 +257,11 @@ namespace ARPG
             texture.SetPixels32(atlas);
             texture.Apply(false, true);
             made.Add(texture);
+            if (meshMode)
+            {
+                Quads(ground, texture, height, pending, columns);
+                return;
+            }
             foreach (var (cell, slot) in pending)
             {
                 var rect = new Rect((slot % columns) * SlotW + 1, (slot / columns) * SlotH + 1, tileW, tileH);
@@ -251,6 +276,102 @@ namespace ARPG
                 tiles.Add(tile);
             }
         }
+
+        /// <summary>One atlas's cells as one mesh: a quad a cell, centred where its tile sat, 1 x 0.5, its slot's pixels;
+        /// drawn from the bottom left as the tilemap drew them, so the cells' overlapping edges fall the same.</summary>
+        static void Quads(Tilemap ground, Texture2D texture, int height, List<(Vector2Int cell, int slot)> pending, int columns)
+        {
+            pending.Sort((a, b) => a.cell.y != b.cell.y ? a.cell.y.CompareTo(b.cell.y) : a.cell.x.CompareTo(b.cell.x));
+            var count = pending.Count;
+            var vertices = new Vector3[count * 4];
+            var uvs = new Vector2[count * 4];
+            var colours = new Color32[count * 4];
+            var triangles = new int[count * 6];
+            var meshIndex = groundMeshes.Count;
+            var cellSize = ground.layoutGrid != null ? ground.layoutGrid.cellSize : new Vector3(1f, 0.5f, 1f);
+            var half = new Vector3(cellSize.x * 0.5f, cellSize.y * 0.5f, 0f);
+            float aw = AtlasSize, ah = height;
+            if (blank == null)
+            {
+                blank = ScriptableObject.CreateInstance<Tile>();
+                blank.name = "Ground (drawn as a mesh)";
+                blank.colliderType = Tile.ColliderType.None;
+            }
+            for (var i = 0; i < count; i++)
+            {
+                var (cell, slot) = pending[i];
+                var centre = ground.CellToLocalInterpolated(new Vector3(cell.x + ground.tileAnchor.x, cell.y + ground.tileAnchor.y, 0f));
+                var x0 = (slot % columns) * SlotW + 1;
+                var y0 = (slot / columns) * SlotH + 1;
+                var v = i * 4;
+                vertices[v] = centre + new Vector3(-half.x, -half.y, 0f);
+                vertices[v + 1] = centre + new Vector3(-half.x, half.y, 0f);
+                vertices[v + 2] = centre + new Vector3(half.x, half.y, 0f);
+                vertices[v + 3] = centre + new Vector3(half.x, -half.y, 0f);
+                uvs[v] = new Vector2(x0 / aw, y0 / ah);
+                uvs[v + 1] = new Vector2(x0 / aw, (y0 + tileH) / ah);
+                uvs[v + 2] = new Vector2((x0 + tileW) / aw, (y0 + tileH) / ah);
+                uvs[v + 3] = new Vector2((x0 + tileW) / aw, y0 / ah);
+                colours[v] = colours[v + 1] = colours[v + 2] = colours[v + 3] = new Color32(255, 255, 255, 255);
+                var t = i * 6;
+                triangles[t] = v;
+                triangles[t + 1] = v + 1;
+                triangles[t + 2] = v + 2;
+                triangles[t + 3] = v;
+                triangles[t + 4] = v + 2;
+                triangles[t + 5] = v + 3;
+                quads[cell] = (meshIndex, v);
+                positions.Add(new Vector3Int(cell.x, cell.y, 0));
+                tiles.Add(blank);
+            }
+            var mesh = new Mesh { name = "Ground Mesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(colours);
+            mesh.SetTriangles(triangles, 0, true);
+            var go = new GameObject("Ground Mesh", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(ground.transform, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var meshRenderer = go.GetComponent<MeshRenderer>();
+            var from = ground.GetComponent<TilemapRenderer>();
+            meshRenderer.sharedMaterial = from != null ? from.sharedMaterial : null;
+            meshRenderer.sortingLayerID = from != null ? from.sortingLayerID : 0;
+            meshRenderer.sortingOrder = from != null ? from.sortingOrder : 0;
+            meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            meshRenderer.receiveShadows = false;
+            block.Clear();
+            block.SetTexture("_MainTex", texture);
+            meshRenderer.SetPropertyBlock(block);
+            groundMeshes.Add(mesh);
+            groundColours.Add(colours);
+            made.Add(mesh);
+            made.Add(go);
+        }
+
+        /// <summary>Whether this tilemap's floor is drawn as meshes, so its cells' colours are set here, not on its tiles.</summary>
+        public static bool DrawsAsMeshes(Tilemap map) => meshMode && map != null && map == paintedGround && groundMeshes.Count > 0;
+
+        /// <summary>A cell's tint, as a tile's colour would tint it (call <see cref="ApplyTints"/> after a run of them).</summary>
+        public static void Tint(Vector2Int cell, Color colour)
+        {
+            if (!quads.TryGetValue(cell, out var quad))
+                return;
+            var c = (Color32)colour;
+            var into = groundColours[quad.mesh];
+            for (var k = 0; k < 4; k++)
+                into[quad.vertex + k] = c;
+        }
+
+        /// <summary>Sends the tints set with <see cref="Tint"/> to the meshes.</summary>
+        public static void ApplyTints()
+        {
+            for (var i = 0; i < groundMeshes.Count; i++)
+                if (groundMeshes[i] != null)
+                    groundMeshes[i].SetColors(groundColours[i]);
+        }
+
+        /// <summary>Every painted cell, for a tint over all of them.</summary>
+        public static IEnumerable<Vector2Int> MeshCells => quads.Keys;
 
         static void Put(Color32[] pixels, Color32[] atlas, int slot, int columns)
         {
@@ -546,6 +667,9 @@ namespace ARPG
                 if (thing != null)
                     Object.Destroy(thing);
             made.Clear();
+            groundMeshes.Clear();
+            groundColours.Clear();
+            quads.Clear();
         }
     }
 }

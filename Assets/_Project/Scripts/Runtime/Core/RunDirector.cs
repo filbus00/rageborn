@@ -172,7 +172,8 @@ namespace ARPG
             var inDungeon = InDungeon();
             if (session.RunStarted && inDungeon)
                 session.Run.Seconds += Time.deltaTime;
-            if (session.PendingBoons <= 0 || BoonScreen.IsOpen || TownSheets.AnyOpen || RunSummaryScreen.IsOpen || SceneTravel.IsTravelling)
+            // The device benchmark plays on unattended: no boon to choose would pause it (2026-11-29).
+            if (DeviceBenchmark.Active || session.PendingBoons <= 0 || BoonScreen.IsOpen || TownSheets.AnyOpen || RunSummaryScreen.IsOpen || SceneTravel.IsTravelling)
                 return;
             if (!inDungeon || Time.timeSinceLevelLoad < 0.6f)
                 return;

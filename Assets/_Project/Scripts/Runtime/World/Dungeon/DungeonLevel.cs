@@ -512,12 +512,20 @@ namespace ARPG
                 ground.SetTilesBlock(area, groundTiles);
                 WorldLights.ShadeGround(ground);
             }
+            var meshes = GroundPainter.DrawsAsMeshes(ground);
             foreach (var (bareCell, shade) in bareGround)
             {
+                if (meshes)
+                {
+                    GroundPainter.Tint(bareCell, new Color(shade, shade, shade, 1f));
+                    continue;
+                }
                 var at3 = new Vector3Int(bareCell.x, bareCell.y, 0);
                 ground.SetTileFlags(at3, TileFlags.None);
                 ground.SetColor(at3, new Color(shade, shade, shade, 1f));
             }
+            if (meshes)
+                GroundPainter.ApplyTints();
             LoadTimer.Mark("paint: ground");
             SetShaded(walls, area, wallTiles);
             var propMap = PropTilemap();
@@ -933,6 +941,10 @@ namespace ARPG
         {
             var h = elevation.LevelHeight;
             var b = Layout.Bounds;
+            // A flat level (every contract's, 2026-11-29) has nothing to lift: copying its ground, props and trees onto
+            // level 0's tilemaps laid every tile a second time, about a second of the load on the iPhone 11.
+            if (steps.Count == 0 && Flat(b))
+                return;
             var faces = Layout.Theme != DungeonTheme.Cave;
             var grounds = new Dictionary<int, List<TileChangeData>>();
             var props = new Dictionary<int, List<TileChangeData>>();
@@ -1025,6 +1037,15 @@ namespace ARPG
                     map.transform.localPosition += new Vector3(0f, pair.Key * h, 0f);
                 map.SetTiles(pair.Value.ToArray(), true);
             }
+        }
+
+        bool Flat(RectInt bounds)
+        {
+            for (var x = bounds.xMin; x < bounds.xMax; x++)
+                for (var y = bounds.yMin; y < bounds.yMax; y++)
+                    if (DrawLevel(new Vector2Int(x, y)) != 0)
+                        return false;
+            return true;
         }
 
         // The level a neighbour shows a drop down to: a step's top (it climbs to the floor behind it), else its drawn level.
@@ -1342,39 +1363,82 @@ namespace ARPG
         void DressTrail(Trail cut, GameObject exit)
         {
             DarkenTrail(cut, exit.transform);
-            // A gate over the trail's mouth and a column of light rising from it over the canopy (2026-11-28, the owner:
-            // the exits "still look odd and easy to miss depending on where they spawn, remove the arrows"), in place of
-            // the arrows, the name and the signpost: the gate's two lanterns light the mouth; the column is seen from
-            // anywhere on the screen, over the trees.
-            var mouth = CellWorld(cut.Mouth);
-            var gateSprite = WorldArt.Get(cut.Into.x != 0 ? "trail_gate_x" : "trail_gate_y");
-            if (gateSprite != null)
-            {
-                var gate = new GameObject("Trail Gate", typeof(SpriteRenderer));
-                gate.transform.SetParent(exit.transform, false);
-                gate.transform.position = mouth;
-                var r = gate.GetComponent<SpriteRenderer>();
-                r.sprite = gateSprite;
-                r.sortingLayerName = GameSortingLayers.Entities;
-                r.spriteSortPoint = SpriteSortPoint.Pivot;
-                WorldArt.Lit(r);
-                // A lantern on either side of the mouth: sparks, a pool of light each, and a warm glow on the ground.
-                var across = (Vector2)(CellWorld(cut.Mouth + new Vector2Int(cut.Into.y, cut.Into.x)) - mouth);
-                for (var side = -1; side <= 1; side += 2)
+            // The lantern signpost again, half as big again (2026-11-29, the owner, after the gate and a tree tunnel: "Go
+            // back to the sign, make it bigger and see if you can make it so that it only renders in placers where it wont
+            // be covered by other trees"): stood beside the trail's mouth where no tree in front of it reaches over it.
+            var cell = SignCell(cut);
+            // Its arrow points to the trail's way in from wherever it stands: right on the screen or left.
+            var pointsRight = CellWorld(cut.Mouth + cut.Into).x >= CellWorld(cell).x;
+            var postSprite = WorldArt.Get(pointsRight ? "exit_post_x" : "exit_post_y");
+            if (postSprite == null)
+                return;
+            var post = new GameObject("Signpost", typeof(SpriteRenderer));
+            post.transform.SetParent(exit.transform, false);
+            post.transform.position = CellWorld(cell);
+            var r = post.GetComponent<SpriteRenderer>();
+            r.sprite = postSprite;
+            r.sortingLayerName = GameSortingLayers.Entities;
+            r.spriteSortPoint = SpriteSortPoint.Pivot;
+            WorldArt.Lit(r);
+            // Its lantern (at the post's left as drawn, its right mirrored): sparks, a pool of light, a glow on the ground.
+            var lanternAt = (Vector2)post.transform.position + new Vector2(pointsRight ? -0.6f : 0.6f, 2.45f);
+            Fires.Add(lanternAt, FireKind.Lantern);
+            var holder = new GameObject("Lantern");
+            holder.transform.SetParent(post.transform, false);
+            holder.transform.position = lanternAt;
+            var lantern = WorldLights.Add(holder.transform, new Color(1f, 0.78f, 0.4f), 1.4f, 0.3f, 5f, 0.9f);
+            if (lantern != null)
+                holder.AddComponent<FlickerLight>().Init(lantern, cut.Mouth.x * 1.3f);
+            var glow = GroundMarker.NewSprite("Glow", PixelMarks.Glow(1.2f), new Color(1f, 0.78f, 0.38f, 0.5f), post.transform, 2);
+            glow.transform.localPosition = Vector3.zero;
+        }
+
+        // How far (world units) a tree in front of the sign can stand below it and still reach over it, and how far to its
+        // side its crown spreads.
+        const float TreeReachUp = 3.4f, TreeReachAside = 1.4f;
+
+        /// <summary>Where the way on's sign stands: of the floor cells beside the trail's mouth (out into the clearing up to
+        /// four cells, up to four to either side, never on the trail), the nearest the mouth that no tree stands in front
+        /// of near enough to cover it; the cell beside the mouth when every one is covered.</summary>
+        Vector2Int SignCell(Trail cut)
+        {
+            var side = new Vector2Int(cut.Into.y, cut.Into.x);
+            var best = cut.Mouth - cut.Into + side * 2;
+            var bestScore = float.MaxValue;
+            for (var k = 0; k <= 4; k++)
+                for (var s = -4; s <= 4; s++)
                 {
-                    var at = (Vector2)mouth + across * (0.8f * side) + new Vector2(0f, 1.5f);
-                    Fires.Add(at, FireKind.Lantern);
-                    var holder = new GameObject("Lantern");
-                    holder.transform.SetParent(gate.transform, false);
-                    holder.transform.position = at;
-                    var lantern = WorldLights.Add(holder.transform, new Color(1f, 0.78f, 0.4f), 1.2f, 0.3f, 4.5f, 0.9f);
-                    if (lantern != null)
-                        holder.AddComponent<FlickerLight>().Init(lantern, cut.Mouth.x * 1.3f + side);
+                    if (Mathf.Abs(s) < 2)
+                        continue;
+                    var c = cut.Mouth - cut.Into * k + side * s;
+                    if (!Layout.IsFloor(c) || trail.Contains(c) || CoveredByTrees(c))
+                        continue;
+                    var score = k + Mathf.Abs(s) * 0.7f;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = c;
+                    }
                 }
-                var glow = GroundMarker.NewSprite("Glow", PixelMarks.Glow(1.4f), new Color(1f, 0.78f, 0.38f, 0.55f), gate.transform, 2);
-                glow.transform.localPosition = Vector3.zero;
-            }
-            TrailBeacon.Add(exit.transform, mouth);
+            return best;
+        }
+
+        // Whether a tree stands in front of a cell (lower on the screen) near enough to reach up over what stands there.
+        bool CoveredByTrees(Vector2Int cell)
+        {
+            var at = CellWorld(cell);
+            for (var dx = -8; dx <= 8; dx++)
+                for (var dy = -8; dy <= 8; dy++)
+                {
+                    var t = cell + new Vector2Int(dx, dy);
+                    if (Layout.IsFloor(t) || trail.Contains(t))
+                        continue;
+                    var tw = CellWorld(t);
+                    var below = at.y - tw.y;
+                    if (below > 0f && below < TreeReachUp && Mathf.Abs(tw.x - at.x) < TreeReachAside)
+                        return true;
+                }
+            return false;
         }
 
         // The ground direction (as the stick gives it: screen x, y) a step along a trail takes.

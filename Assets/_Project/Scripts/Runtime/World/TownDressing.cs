@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 using UnityEngine.SceneManagement;
 
 namespace ARPG
@@ -27,7 +29,9 @@ namespace ARPG
         {
             if (scene.name != SceneTravel.TownScene || Features.TownHidden)
                 return;
-            var root = new GameObject("Town Pieces").transform;
+            // One static body under every footprint (2026-11-29): a body each, 246 in the camp, was a slow part of its load.
+            var root = new GameObject("Town Pieces", typeof(Rigidbody2D)).transform;
+            root.GetComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Static;
             SceneManager.MoveGameObjectToScene(root.gameObject, scene);
             var obstacle = LayerMask.NameToLayer(GameLayers.Obstacle);
             var pieces = Features.Camp ? CampLayout.Pieces : TownLayout.Pieces;
@@ -36,9 +40,25 @@ namespace ARPG
                 Camera.main.backgroundColor = new Color(0.03f, 0.05f, 0.04f, 1f);
             // The camp's fires throw sparks and smoke and fireflies drift in its dusk (FireFx, the forest levels' own).
             var fx = Features.Camp ? FireFx.Begin(root, MoteKind.Fireflies) : null;
+            // The camp's woods (2026-11-29): its 1,300 trees and bushes, which block nothing and hold no light, drawn as tiles
+            // on one tilemap sorted with the characters, as the forest levels draw theirs; a GameObject each was the
+            // slowest part of the camp's load on the iPhone 11.
+            var woods = Features.Camp ? Woods(scene) : null;
+            var woodCells = new List<Vector3Int>();
+            var woodTiles = new List<TileBase>();
             for (var i = 0; i < pieces.Length; i++)
             {
                 var piece = pieces[i];
+                if (woods != null && IsWood(piece))
+                {
+                    var tile = DungeonArt.Piece(piece.Name);
+                    if (tile != null)
+                    {
+                        woodCells.Add(new Vector3Int(piece.Cell.x, piece.Cell.y, 0));
+                        woodTiles.Add(tile);
+                        continue;
+                    }
+                }
                 var world = IsoMath.GroundToWorld(IsoMath.CellToGround(piece.Cell));
                 GameObject go;
                 if (piece.Name.Length == 0)
@@ -62,11 +82,10 @@ namespace ARPG
                 {
                     // On a child with no sprite: a polygon collider added beside a sprite traces the sprite's outline
                     // first, which logs "Sprite outline generation failed" on iOS (the textures are not readable).
-                    var footprint = new GameObject("Footprint", typeof(Rigidbody2D));
+                    var footprint = new GameObject("Footprint");
                     footprint.transform.SetParent(go.transform, false);
                     if (obstacle >= 0)
                         footprint.layer = obstacle;
-                    footprint.GetComponent<Rigidbody2D>().bodyType = RigidbodyType2D.Static;
                     footprint.AddComponent<PolygonCollider2D>().points = TownLayout.Footprint(piece.Half);
                 }
                 if (fx != null)
@@ -82,6 +101,9 @@ namespace ARPG
                 }
             }
 
+            if (woods != null)
+                woods.SetTiles(woodCells.ToArray(), woodTiles.ToArray());
+            LoadTimer.Mark("town: pieces");
             // The stairs down are the mausoleum's doorway (2026-10-11): the scene's stairway moves there and shows nothing
             // of its own; the mausoleum piece draws the door and the steps going down inside.
             var stairs = GameObject.Find("Stairs Down");
@@ -115,6 +137,35 @@ namespace ARPG
                 }
             }
             session.Travel = default;
+        }
+
+        static bool IsWood(TownLayout.Piece piece) =>
+            piece.Light == TownLayout.Glow.None && !(piece.Half.x > 0f && piece.Half.y > 0f) &&
+            (piece.Name.StartsWith("camp_pine_", System.StringComparison.Ordinal) ||
+             piece.Name.StartsWith("camp_broadleaf_", System.StringComparison.Ordinal) ||
+             piece.Name.StartsWith("forest_bush_", System.StringComparison.Ordinal));
+
+        /// <summary>A tilemap on the scene's grid drawn as the pieces are: each tile sorted by its foot with the characters,
+        /// lit, on the Entities layer.</summary>
+        static Tilemap Woods(Scene scene)
+        {
+            Grid grid = null;
+            foreach (var root in scene.GetRootGameObjects())
+                if ((grid = root.GetComponentInChildren<Grid>()) != null)
+                    break;
+            if (grid == null)
+                return null;
+            var go = new GameObject("Camp Woods", typeof(Tilemap), typeof(TilemapRenderer), typeof(DecorTilemap));
+            go.transform.SetParent(grid.transform, false);
+            var map = go.GetComponent<Tilemap>();
+            map.tileAnchor = new Vector3(0.5f, 0.5f, 0f);
+            var renderer = go.GetComponent<TilemapRenderer>();
+            renderer.mode = TilemapRenderer.Mode.Individual;
+            renderer.sortingLayerName = GameSortingLayers.Entities;
+            var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            if (pipeline != null && pipeline.default2DMaterial != null)
+                renderer.sharedMaterial = pipeline.default2DMaterial;
+            return map;
         }
 
         // Where each camp piece burns, from its drawing (camp_art.py): the fire's flames, the forge's hearth and the smoke

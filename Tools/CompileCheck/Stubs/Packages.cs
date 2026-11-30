@@ -7,7 +7,7 @@ namespace UnityEngine
         public enum CellLayout { Rectangle, Hexagon, Isometric, IsometricZAsY }
         public enum CellSwizzle { XYZ, XZY, YXZ, YZX, ZXY, ZYX }
         public Vector3 cellSize => default; public Vector3 cellGap => default; public CellLayout cellLayout => default; public CellSwizzle cellSwizzle => default;
-        public Vector3Int WorldToCell(Vector3 p) => default; public Vector3 CellToWorld(Vector3Int c) => default; public Vector3 GetCellCenterWorld(Vector3Int c) => default; public Vector3 CellToLocal(Vector3Int c) => default; public Vector3 LocalToWorld(Vector3 l) => l; public Vector3 WorldToLocal(Vector3 w) => w;
+        public Vector3Int WorldToCell(Vector3 p) => default; public Vector3 CellToWorld(Vector3Int c) => default; public Vector3 GetCellCenterWorld(Vector3Int c) => default; public Vector3 CellToLocal(Vector3Int c) => default; public Vector3 CellToLocalInterpolated(Vector3 c) => default; public Vector3 GetCellCenterLocal(Vector3Int c) => default; public Vector3 LocalToWorld(Vector3 l) => l; public Vector3 WorldToLocal(Vector3 w) => w;
     }
     public sealed class Grid : GridLayout { public new Vector3 cellSize { get; set; } public new Vector3 cellGap { get; set; } public new CellLayout cellLayout { get; set; } public new CellSwizzle cellSwizzle { get; set; } }
 }

@@ -212,7 +212,7 @@ namespace UnityEngine
     public class Mesh : Object
     {
         public Vector3[] vertices { get; set; } public int[] triangles { get; set; } public Vector2[] uv { get; set; } public Vector3[] normals { get; set; } public Color[] colors { get; set; } public Color32[] colors32 { get; set; } public BoneWeight[] boneWeights { get; set; } public Bounds bounds { get; set; } public int vertexCount => 0; public int subMeshCount { get; set; }
-        public void RecalculateBounds() { } public void RecalculateNormals() { } public void Clear() { } public void SetVertices(List<Vector3> v) { } public void SetTriangles(int[] t, int s) { } public void SetUVs(int c, List<Vector2> u) { }
+        public void RecalculateBounds() { } public void RecalculateNormals() { } public void Clear() { } public void SetVertices(List<Vector3> v) { } public void SetTriangles(int[] t, int s) { } public void SetUVs(int c, List<Vector2> u) { } public void SetVertices(Vector3[] v) { } public void SetUVs(int c, Vector2[] u) { } public void SetColors(Color32[] c) { } public void SetColors(List<Color32> c) { } public void SetTriangles(int[] t, int s, bool calculateBounds) { } public Rendering.IndexFormat indexFormat { get; set; }
         public void MarkDynamic() { } public bool isReadable => true; public void UploadMeshData(bool b) { } public int[] GetTriangles(int s) => new int[0];
     }
     public class Renderer : Component
@@ -362,6 +362,7 @@ namespace Unity.Collections { public struct NativeArray<T> : IDisposable where T
 namespace UnityEngine.Rendering
 {
     public enum ShadowCastingMode { Off, On, TwoSided, ShadowsOnly }
+    public enum IndexFormat { UInt16, UInt32 }
     public enum OpaqueSortMode { Default, FrontToBack, NoDistanceSort }
     public enum AmbientMode { Skybox, Trilight, Flat = 3, Custom = 4 }
     public enum CompareFunction { Disabled, Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always }

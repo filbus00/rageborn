@@ -12,18 +12,33 @@ namespace ARPG
         Boss,
         // The Thornwood's own (2026-11-26): its levels, the forest contract.
         Thornwood,
+        // The chiptune score (2026-11-29, make_chiptune.py): the company's menu and the splash, and each deeper contract.
+        Menu,
+        Gaol,
+        Library,
+        Rift,
     }
 
     /// <summary>Which track plays where. Pure.</summary>
     public static class MusicRules
     {
-        /// <summary>The town's track in town, the boss's while a boss fights, the Thornwood's on its forest levels
-        /// (2026-11-26), the dungeon's anywhere else.</summary>
-        public static MusicTrack For(string scene, bool bossFighting, bool forest = false) =>
-            scene == SceneTravel.TownScene ? MusicTrack.Town : bossFighting ? MusicTrack.Boss
-            : forest && scene == SceneTravel.DungeonScene ? MusicTrack.Thornwood : MusicTrack.Dungeon;
+        /// <summary>The menu's track while the company's menu or the splash covers the hub, the camp's ("town") in
+        /// the camp, the boss's while a boss fights, and in the dungeon each contract's own: the Thornwood's on its
+        /// forest levels (and above the Gaol, and in the Sandbox), the Gaol's, the Library's, the Rift's by depth
+        /// (2026-11-29). The old dungeon track (Dungeon) is no longer played; its file is gone.</summary>
+        public static MusicTrack For(string scene, bool bossFighting, bool forest = false, int depth = 0, bool menu = false)
+        {
+            if (scene == SceneTravel.TownScene)
+                return menu ? MusicTrack.Menu : MusicTrack.Town;
+            if (bossFighting)
+                return MusicTrack.Boss;
+            if (scene != SceneTravel.DungeonScene || forest || depth < DungeonRules.PrisonFrom)
+                return MusicTrack.Thornwood;
+            return depth < DungeonRules.LibraryFrom ? MusicTrack.Gaol
+                : depth < DungeonRules.CaveFrom ? MusicTrack.Library : MusicTrack.Rift;
+        }
 
-        /// <summary>The file under Resources (Audio/Music/&lt;name&gt;), made by ArtSource/tools/audio/make_music.py.</summary>
+        /// <summary>The file under Resources (Audio/Music/&lt;name&gt;), made by ArtSource/tools/audio/make_chiptune.py.</summary>
         public static string ResourcePath(MusicTrack track) => "Audio/Music/" + track.ToString().ToLowerInvariant();
 
         /// <summary>How long a change of track crossfades: quick into the fight, slow everywhere else.</summary>
@@ -54,6 +69,9 @@ namespace ARPG
         Task<float[]> rendering;
         BossFight fight;
         Scene fightScene;
+        DungeonLevel level;
+        Scene levelScene;
+        float nextFightSearch;
 
         public static MusicDirector Instance { get; private set; }
 
@@ -94,7 +112,8 @@ namespace ARPG
             else if (Time.unscaledTime >= nextCheck)
             {
                 nextCheck = Time.unscaledTime + CheckSeconds;
-                var wanted = MusicRules.For(SceneManager.GetActiveScene().name, BossFighting(), DungeonRules.Forest);
+                var wanted = MusicRules.For(SceneManager.GetActiveScene().name, BossFighting(), DungeonRules.Forest,
+                    LevelDepth(), CompanyMenu.ShowsCompany || SplashScreen.Showing);
                 if (!started || wanted != playing)
                     Switch(wanted);
             }
@@ -124,11 +143,23 @@ namespace ARPG
             sources[front].Play();
         }
 
+        int LevelDepth()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (levelScene != scene) // Searched once a scene: the camp has none.
+            {
+                level = FindAnyObjectByType<DungeonLevel>();
+                levelScene = scene;
+            }
+            return level != null ? level.Depth : 0;
+        }
+
         bool BossFighting()
         {
             var scene = SceneManager.GetActiveScene();
-            if (fight == null || fightScene != scene)
+            if (fightScene != scene || fight == null && Time.unscaledTime >= nextFightSearch)
             {
+                nextFightSearch = Time.unscaledTime + 5f; // A boss level makes its fight at load; looked for again now and then.
                 fight = FindAnyObjectByType<BossFight>();
                 fightScene = scene;
             }

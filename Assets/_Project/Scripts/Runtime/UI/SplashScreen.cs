@@ -30,6 +30,14 @@ namespace ARPG
         bool skip;
         float clock;
 
+        /// <summary>While the splash is up (the menu's music plays under it).</summary>
+        public static bool Showing { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Showing = false;
+
+        void OnDestroy() => Showing = false;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Create()
         {
@@ -37,6 +45,7 @@ namespace ARPG
                 return;
             var go = new GameObject("Splash Screen");
             DontDestroyOnLoad(go);
+            Showing = true;
             go.AddComponent<SplashScreen>().Build();
         }
 

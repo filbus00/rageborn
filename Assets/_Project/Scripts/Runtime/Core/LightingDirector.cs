@@ -172,6 +172,14 @@ namespace ARPG
         {
             if (ground == null)
                 return;
+            if (GroundPainter.DrawsAsMeshes(ground))
+            {
+                // The painted floor's quads take the shade (2026-11-29): one colour a cell, set at once.
+                foreach (var cell in GroundPainter.MeshCells)
+                    GroundPainter.Tint(cell, LightingRules.GroundShade(cell));
+                GroundPainter.ApplyTints();
+                return;
+            }
             var bounds = ground.cellBounds;
             foreach (var cell in bounds.allPositionsWithin)
             {

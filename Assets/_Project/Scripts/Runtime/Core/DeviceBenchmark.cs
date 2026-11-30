@@ -16,7 +16,10 @@ namespace ARPG
     /// reads the player's character, loads their deepest dungeon level, keeps her alive where she arrives, and notes every
     /// 15 s for four minutes the frame times from <see cref="FrameTimingManager"/> (CPU main and render threads, GPU)
     /// beside kills, lights, objects, drops and memory. The report is written to <c>benchmark.txt</c> in the data folder
-    /// as it goes, and the app quits.
+    /// as it goes, and the app quits. Read the render thread's time with care (2026-11-29): at 60 fps it includes the wait
+    /// for the screen's next refresh, about 13 ms on the iPhone 11, and after a dropped frame the wait can move out of it
+    /// (2 ms, its real work); switching trees, lights or effects off changed nothing once that was seen. A boon owed at
+    /// the start is not offered while it runs (RunDirector), or the choice would pause it.
     /// </summary>
     public class DeviceBenchmark : MonoBehaviour
     {
